@@ -183,6 +183,8 @@ interface AppContextValue {
     weeklyPosts: number;
     weeklyNotes: number;
     weeklyRooms: number;
+    dailyVoiceMinutes: number;
+    weeklyVoiceMinutes: number;
     claimedIds: string[];
   };
   claimQuestReward: (questId: string, xpAmount: number) => void;
@@ -2858,6 +2860,8 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     weeklyPosts: 0,
     weeklyNotes: 0,
     weeklyRooms: 0,
+    dailyVoiceMinutes: 0,
+    weeklyVoiceMinutes: 0,
     claimedIds: [] as string[],
   });
 
@@ -2875,6 +2879,8 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       weeklyPosts: 0,
       weeklyNotes: 0,
       weeklyRooms: 0,
+      dailyVoiceMinutes: 0,
+      weeklyVoiceMinutes: 0,
       claimedIds: [] as string[],
     };
     try {
@@ -2894,6 +2900,8 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
             weeklyPosts: sameWeek ? p.weeklyPosts || 0 : 0,
             weeklyNotes: sameWeek ? p.weeklyNotes || 0 : 0,
             weeklyRooms: sameWeek ? p.weeklyRooms || 0 : 0,
+            dailyVoiceMinutes: sameDay ? p.dailyVoiceMinutes || 0 : 0,
+            weeklyVoiceMinutes: sameWeek ? p.weeklyVoiceMinutes || 0 : 0,
             claimedIds: Array.isArray(p.claimedIds)
               ? p.claimedIds.filter((id: string) =>
                   id.startsWith(`d_${today}_`) || id.startsWith(`w_${week}_`)
@@ -3064,6 +3072,8 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         weeklyPosts: prev.weekKey === week ? prev.weeklyPosts : 0,
         weeklyNotes: prev.weekKey === week ? prev.weeklyNotes : 0,
         weeklyRooms: prev.weekKey === week ? prev.weeklyRooms : 0,
+        dailyVoiceMinutes: prev.dailyDate === today ? prev.dailyVoiceMinutes : 0,
+        weeklyVoiceMinutes: prev.weekKey === week ? prev.weeklyVoiceMinutes : 0,
       };
       const next = updater(base);
       if (typeof window !== "undefined" && currentUser.id && currentUser.id !== "u_me") {
@@ -3076,6 +3086,33 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       return next;
     });
   };
+
+  useEffect(() => {
+    if (
+      typeof window === "undefined" ||
+      !activeCommunityRoomId ||
+      isGuest ||
+      !currentUser.id ||
+      currentUser.id === "u_me" ||
+      !isRemoteLoaded
+    ) return;
+
+    const roomId = activeCommunityRoomId;
+    const timer = window.setInterval(() => {
+      const activeRoom = communityRooms.find((room) => room.id === roomId);
+      if (!activeRoom?.memberIds.includes(currentUser.id)) return;
+
+      updateQuestProgress((prev) => ({
+        ...prev,
+        dailyVoiceMinutes: prev.dailyVoiceMinutes + 1,
+        weeklyVoiceMinutes: prev.weeklyVoiceMinutes + 1,
+      }));
+      awardXp(2);
+    }, 60_000);
+
+    return () => window.clearInterval(timer);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [activeCommunityRoomId, isGuest, currentUser.id, isRemoteLoaded, communityRooms.length]);
 
   const awardXp = (amount: number) => {
     if (!currentUser.id || currentUser.id === "u_me" || amount <= 0) return;

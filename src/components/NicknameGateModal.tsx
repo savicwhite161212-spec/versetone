@@ -46,6 +46,7 @@ export function NicknameGateModal() {
   const [password, setPassword] = useState("");
   const [nickname, setNickname] = useState("");
   const [error, setError] = useState<string | null>(null);
+  const [isGoogleLoading, setIsGoogleLoading] = useState(false);
   const [placeholderIndex, setPlaceholderIndex] = useState(0);
 
   const googleClientId = process.env.NEXT_PUBLIC_GOOGLE_CLIENT_ID || "";
@@ -72,10 +73,38 @@ export function NicknameGateModal() {
 
   if (!showNicknameModal) return null;
 
-  const handleGoogleRedirectLogin = () => {
+  const handleGoogleRedirectLogin = async () => {
     setError(null);
     if (!googleClientId) {
       setError("Google Client ID yapılandırılmamış.");
+      return;
+    }
+
+    setIsGoogleLoading(true);
+
+    const waitForGoogle = async () => {
+      if ((window as unknown as { google?: unknown }).google) return;
+      await new Promise<void>((resolve, reject) => {
+        const existing = document.getElementById("google-gsi-client") as HTMLScriptElement | null;
+        const script = existing || document.createElement("script");
+        script.id = "google-gsi-client";
+        script.src = "https://accounts.google.com/gsi/client";
+        script.async = true;
+        script.defer = true;
+        const onLoad = () => resolve();
+        const onError = () => reject(new Error("Google giriş scripti yüklenemedi."));
+        script.addEventListener("load", onLoad, { once: true });
+        script.addEventListener("error", onError, { once: true });
+        if (!existing) document.head.appendChild(script);
+        window.setTimeout(() => reject(new Error("Google giriş altyapısı zaman aşımına uğradı.")), 10000);
+      });
+    };
+
+    try {
+      await waitForGoogle();
+    } catch (reason) {
+      setIsGoogleLoading(false);
+      setError(reason instanceof Error ? reason.message : "Google giriş altyapısı yüklenemedi.");
       return;
     }
 
@@ -94,6 +123,7 @@ export function NicknameGateModal() {
     }).google;
 
     if (!google?.accounts?.oauth2) {
+      setIsGoogleLoading(false);
       setError("Google giriş altyapısı yüklenemedi. Sayfayı yenileyip tekrar dene.");
       return;
     }
@@ -145,6 +175,7 @@ export function NicknameGateModal() {
       },
     });
 
+    setIsGoogleLoading(false);
     client.requestAccessToken({ prompt: "select_account" });
   };
 
@@ -318,10 +349,11 @@ export function NicknameGateModal() {
             <button
               type="button"
               onClick={handleGoogleRedirectLogin}
-              className="flex w-full items-center justify-center gap-2.5 rounded-xl border border-white/15 bg-white px-4 py-2.5 text-xs font-semibold text-gray-900 shadow transition hover:bg-gray-100"
+              disabled={isGoogleLoading}
+              className="flex w-full items-center justify-center gap-2.5 rounded-xl border border-white/15 bg-white px-4 py-2.5 text-xs font-semibold text-gray-900 shadow transition hover:bg-gray-100 disabled:cursor-wait disabled:opacity-70"
             >
               <GoogleGIcon className="h-4 w-4" />
-              <span>Google ile Giriş Yap</span>
+              <span>{isGoogleLoading ? "Google Açılıyor..." : "Google ile Giriş Yap"}</span>
             </button>
 
             <button

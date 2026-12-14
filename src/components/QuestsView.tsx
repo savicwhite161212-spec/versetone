@@ -42,6 +42,14 @@ export function QuestsView() {
       xp: 25,
     },
     {
+      id: `d_${today}_voice`,
+      title: "Sesli Odaya 15 Dakika Katıl",
+      desc: "Topluluk veya açık sesli odada aktif kal.",
+      current: questProgress.dailyVoiceMinutes,
+      target: 15,
+      xp: 35,
+    },
+    {
       id: `d_${today}_msg`,
       title: "Sohbet veya Odalarda 3 Mesaj Gönder",
       desc: "Arkadaşlarınla ya da topluluk odalarında sohbet et.",
@@ -67,6 +75,14 @@ export function QuestsView() {
       current: questProgress.weeklyNotes,
       target: 3,
       xp: 75,
+    },
+    {
+      id: `w_${week}_voice`,
+      title: "Bu Hafta Sesli Odalarda 2 Saat Kal",
+      desc: "Sesli oda süre ödülü kazan.",
+      current: questProgress.weeklyVoiceMinutes,
+      target: 120,
+      xp: 140,
     },
     {
       id: `w_${week}_rooms`,
@@ -179,6 +195,13 @@ export function QuestsView() {
               {level >= 5 || isAdmin
                 ? "Topluluk Sunucusu: Açık (Sv.5+)"
                 : `Topluluk Sunucusu: Sv.5 gerekir (${Math.max(0, 1500 - xp)} XP kaldı)`}
+            </div>
+            <div className={`text-[11px] font-medium ${level >= 20 || isAdmin ? "text-fuchsia-300" : level >= 10 ? "text-violet-300" : "text-gray-500"}`}>
+              {level >= 20 || isAdmin
+                ? "Plus Max: Aktif"
+                : level >= 10
+                ? "Plus: Aktif"
+                : "Plus Rolü: Sv.10+"}
             </div>
           </div>
         </div>
