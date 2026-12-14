@@ -27,6 +27,7 @@ import {
   Monitor,
   Users,
   Trophy,
+  Brain,
 } from "lucide-react";
 import { useApp } from "@/context/AppContext";
 import { ActiveSection } from "@/types/persona";
@@ -110,6 +111,11 @@ export function HamburgerDrawer() {
           id: "QUESTS",
           label: "Görevler & Seviye",
           icon: <Trophy className="h-4 w-4 text-amber-400" />,
+        },
+        {
+          id: "GRILL_ME",
+          label: "Grill Me",
+          icon: <Brain className="h-4 w-4 text-rose-400" />,
         },
         {
           id: "PLAYLISTS",

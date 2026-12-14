@@ -5,6 +5,7 @@ const SECTION_TO_SLUG: Record<ActiveSection, string> = {
   CHAT: "chat",
   COMMUNITIES: "communities",
   QUESTS: "quests",
+  GRILL_ME: "grill-me",
   PLAYLISTS: "playlists",
   FRIENDS: "friends",
   DISCOVER: "discover",

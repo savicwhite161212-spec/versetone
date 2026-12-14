@@ -14,6 +14,7 @@ import { PrivateNotesView } from "./PrivateNotesView";
 import { ChatAndRoomView } from "./ChatAndRoomView";
 import { CommunitiesView } from "./CommunitiesView";
 import { QuestsView } from "./QuestsView";
+import { GrillMeView } from "./GrillMeView";
 import { SettingsView } from "./SettingsView";
 import { DiscoverView } from "./DiscoverView";
 import { GlobalMiniPlayer } from "./GlobalMiniPlayer";
@@ -384,6 +385,7 @@ export function AppShell() {
         {activeSection === "CHAT" && <ChatAndRoomView />}
         {activeSection === "COMMUNITIES" && <CommunitiesView />}
         {activeSection === "QUESTS" && <QuestsView />}
+        {activeSection === "GRILL_ME" && <GrillMeView />}
         {activeSection === "PROFILE" && <ProfileView />}
         {activeSection === "JOURNAL" && (
           <PrivateNotesView section="JOURNAL" />
