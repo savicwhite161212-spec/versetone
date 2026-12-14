@@ -108,7 +108,7 @@ export function NicknameGateModal() {
         }
 
         try {
-          const base = apiBaseUrl || process.env.NEXT_PUBLIC_API_URL || "";
+          const base = apiBaseUrl || "";
           const res = await fetch(`${base}/api/auth/google`, {
             method: "POST",
             headers: { "Content-Type": "application/json" },

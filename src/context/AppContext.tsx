@@ -1130,7 +1130,8 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     name?: string;
     picture?: string;
   } | null>(null);
-  const fallbackApiUrl = process.env.NEXT_PUBLIC_API_URL || "";
+  const configuredApiUrl = process.env.NEXT_PUBLIC_API_URL || "";
+  const fallbackApiUrl = configuredApiUrl.includes(".deno.") ? "" : configuredApiUrl;
   const [activeApiUrl, setActiveApiUrl] = useState<string>(fallbackApiUrl);
   const apiUrl = activeApiUrl;
 
