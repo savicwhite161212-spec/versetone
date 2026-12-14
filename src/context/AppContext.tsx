@@ -376,7 +376,7 @@ interface AppContextValue {
   createGroupConversation: (groupName: string, memberIds: string[]) => void;
   addMembersToGroup: (convId: string, newMemberIds: string[]) => void;
   removeMemberFromGroup: (convId: string, memberId: string) => void;
-  leaveGroupConversation: (convId: string) => void;
+  leaveGroupConversation: (convId: string, silent?: boolean) => void;
   updateGroupAvatar: (convId: string, avatarUrl: string) => void;
   deleteConversation: (convId: string) => void;
   pinnedConvIds: string[];
@@ -467,13 +467,17 @@ interface AppContextValue {
     title: string;
     message: string;
     confirmLabel?: string;
+    cancelLabel?: string;
     onConfirm: () => void;
+    onCancel?: () => void;
   } | null;
   requestConfirm: (cfg: {
     title: string;
     message: string;
     confirmLabel?: string;
+    cancelLabel?: string;
     onConfirm: () => void;
+    onCancel?: () => void;
   }) => void;
   closeConfirm: () => void;
 }
@@ -835,13 +839,17 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     title: string;
     message: string;
     confirmLabel?: string;
+    cancelLabel?: string;
     onConfirm: () => void;
+    onCancel?: () => void;
   } | null>(null);
   const requestConfirm = (cfg: {
     title: string;
     message: string;
     confirmLabel?: string;
+    cancelLabel?: string;
     onConfirm: () => void;
+    onCancel?: () => void;
   }) => setConfirmDialog(cfg);
   const closeConfirm = () => setConfirmDialog(null);
 
@@ -1123,7 +1131,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     picture?: string;
   } | null>(null);
   const fallbackApiUrl = process.env.NEXT_PUBLIC_API_URL || "";
-  const [activeApiUrl, setActiveApiUrl] = useState<string>("");
+  const [activeApiUrl, setActiveApiUrl] = useState<string>(fallbackApiUrl);
   const apiUrl = activeApiUrl;
 
   // Handle Google OAuth redirect (#access_token=...)
@@ -4403,13 +4411,28 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     showToast("Üye gruptan çıkarıldı.");
   };
 
-  const leaveGroupConversation = (convId: string) => {
+  const leaveGroupConversation = (convId: string, silent = false) => {
     setConversations((prev) => {
+      const nowMs = Date.now();
       const next = prev.map((c) => {
         if (c.id !== convId || !c.isGroup) return c;
+        const memberIds = (c.memberIds || []).filter((id) => id !== currentUser.id);
+        if (silent) return { ...c, memberIds };
         return {
           ...c,
-          memberIds: (c.memberIds || []).filter((id) => id !== currentUser.id),
+          memberIds,
+          messages: [
+            ...(c.messages || []),
+            {
+              id: `m_leave_${nowMs}_${currentUser.id}`,
+              senderId: "system",
+              senderNickname: "System",
+              type: "TEXT" as const,
+              body: `${currentUser.nickname} gruptan ayrıldı.`,
+              createdAt: "Az önce",
+              createdAtMs: nowMs,
+            },
+          ],
         };
       });
       const apiBase = activeApiUrl || fallbackApiUrl || "";
@@ -4428,7 +4451,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       return next;
     });
     if (activeConversationId === convId) setActiveConversationId(null);
-    showToast("Gruptan ayrıldın.");
+    showToast(silent ? "Gruptan sessizce ayrıldın." : "Gruptan ayrıldın. Grup mesajı gönderildi.");
   };
 
   const updateGroupAvatar = (convId: string, avatarUrl: string) => {

@@ -196,6 +196,9 @@ export function VoiceCallPanel() {
   >("1080p");
   const [screenFps, setScreenFps] = useState<30 | 60 | 90 | 120>(60);
   const [shareSystemAudio, setShareSystemAudio] = useState(true);
+  const [screenAudioPeerIds, setScreenAudioPeerIds] = useState<string[]>([]);
+  const screenAudioPeerIdsRef = useRef<string[]>([]);
+  screenAudioPeerIdsRef.current = screenAudioPeerIds;
   const [hasRemoteVideo, setHasRemoteVideo] = useState(false);
   const [remoteStreamerIds, setRemoteStreamerIds] = useState<string[]>([]);
   const [watchedStreamerId, setWatchedStreamerId] = useState<string | null>(null);
@@ -715,14 +718,17 @@ export function VoiceCallPanel() {
       }
     });
     peersRef.current.forEach((entry) => {
+      const isWatchingPeer = watchedRemoteIds.includes(entry.peerId);
       entry.extraAudioEls?.forEach((el) => {
-        el.muted = isDeafened || streamMuted;
+        el.muted = isDeafened || streamMuted || !isWatchingPeer;
         if (!entry.audioCtx || entry.audioCtx.state !== "running") {
-          el.volume = isDeafened || streamMuted ? 0 : Math.min(1, streamVolume / 100);
+          el.volume = isDeafened || streamMuted || !isWatchingPeer
+            ? 0
+            : Math.min(1, streamVolume / 100);
         }
       });
     });
-  }, [streamVolume, streamMuted, isDeafened]);
+  }, [streamVolume, streamMuted, isDeafened, watchedRemoteIds]);
 
   useEffect(() => {
     if (!streamCtxMenu) return;
@@ -903,7 +909,8 @@ export function VoiceCallPanel() {
       const outAudioStream =
         screenAudioProcessorRef.current?.stream || screenStreamRef.current;
       const at = outAudioStream.getAudioTracks()[0];
-      if (at) {
+      const targets = screenAudioPeerIdsRef.current;
+      if (at && (targets.length === 0 || targets.includes(peerId))) {
         screenAudioSender = pc.addTrack(at, outAudioStream);
       }
     }
@@ -1787,7 +1794,11 @@ export function VoiceCallPanel() {
       peersRef.current.forEach((entry) => {
         const sender = entry.pc.addTrack(videoTrack, displayStream);
         entry.screenSender = sender;
-        if (outgoingScreenAudioTrack) {
+        if (
+          outgoingScreenAudioTrack &&
+          (screenAudioPeerIdsRef.current.length === 0 ||
+            screenAudioPeerIdsRef.current.includes(entry.peerId))
+        ) {
           entry.screenAudioSender = entry.pc.addTrack(
             outgoingScreenAudioTrack,
             outgoingScreenAudioStream
@@ -2347,6 +2358,23 @@ export function VoiceCallPanel() {
               </span>
             </button>
 
+            {shareSystemAudio && (
+              <select
+                multiple
+                value={screenAudioPeerIds}
+                onChange={(e) => {
+                  const selected = Array.from(e.currentTarget.selectedOptions).map((o) => o.value);
+                  setScreenAudioPeerIds(selected);
+                }}
+                title="Yayın sesini sadece seçili kullanıcılarla paylaş"
+                className="max-w-28 rounded-lg border border-white/10 bg-[#151821] px-2 py-1.5 text-[10px] text-gray-200 focus:outline-none"
+              >
+                {(remoteCall?.participants || []).filter((p) => p.id !== currentUser.id).map((p) => (
+                  <option key={p.id} value={p.id}>{p.nickname}</option>
+                ))}
+              </select>
+            )}
+
             <button
               type="button"
               onClick={toggleScreenShare}
@@ -2638,6 +2666,39 @@ export function VoiceCallPanel() {
                         }
                       />
 
+                      {isFullscreen && streamCtxMenu && (
+                        <div
+                          className="absolute bottom-16 right-4 z-[120] w-52 rounded-xl border border-white/15 bg-[#151821]/95 p-3 shadow-2xl backdrop-blur-md space-y-2.5 text-xs"
+                          onClick={(e) => e.stopPropagation()}
+                          onContextMenu={(e) => e.preventDefault()}
+                        >
+                          <div className="flex items-center justify-between text-[11px] font-semibold text-gray-200">
+                            <span>Yayın Sesi</span>
+                            <span className="tabular-nums text-emerald-300">{streamMuted ? "Susturuldu" : `%${streamVolume}`}</span>
+                          </div>
+                          <input
+                            type="range"
+                            min={0}
+                            max={200}
+                            step={5}
+                            value={streamMuted ? 0 : streamVolume}
+                            onChange={(e) => {
+                              const v = Number(e.target.value);
+                              setStreamVolume(v);
+                              if (v > 0) setStreamMuted(false);
+                            }}
+                            className="w-full accent-emerald-400 cursor-pointer"
+                          />
+                          <button
+                            type="button"
+                            onClick={() => setStreamMuted((m) => !m)}
+                            className="w-full rounded-lg bg-white/10 px-2.5 py-1.5 text-[11px] font-medium text-gray-200 hover:bg-white/20"
+                          >
+                            {streamMuted ? "Sesi Aç" : "Yayını Sustur"}
+                          </button>
+                        </div>
+                      )}
+
                       <div
                         onClick={(e) => e.stopPropagation()}
                         className={`absolute right-2 top-2 z-10 flex items-center gap-1 transition-opacity duration-200 ${
@@ -2847,11 +2908,14 @@ export function VoiceCallPanel() {
                 <button
                   type="button"
                   onClick={() => {
+                    if (isScreenSharing) {
+                      toggleScreenShare().catch(() => {});
+                    }
                     setStreamCtxMenu(null);
                   }}
                   className="rounded-lg bg-rose-500/20 px-2.5 py-1.5 text-[11px] font-medium text-rose-300 hover:bg-rose-500/30"
                 >
-                  Kapat
+                  {isScreenSharing ? "Yayını Durdur" : "Kapat"}
                 </button>
               </div>
             </div>

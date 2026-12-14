@@ -637,10 +637,13 @@ export function HamburgerDrawer() {
             <div className="flex justify-end gap-2 pt-1">
               <button
                 type="button"
-                onClick={closeConfirm}
+                onClick={() => {
+                  if (confirmDialog.onCancel) confirmDialog.onCancel();
+                  closeConfirm();
+                }}
                 className="rounded-xl border border-white/10 px-4 py-2 text-xs text-gray-300 hover:bg-white/5"
               >
-                İptal
+                {confirmDialog.cancelLabel || "İptal"}
               </button>
               <button
                 type="button"

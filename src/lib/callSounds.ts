@@ -81,14 +81,39 @@ export const callSfx = {
 
 /** Çalma sesi: "incoming" (karşıdan gelen arama) veya "outgoing" (arıyor sesi). */
 export function startRing(kind: "incoming" | "outgoing"): () => void {
+  let customAudio: HTMLAudioElement | null = null;
+
   const ring = () => {
     if (kind === "incoming") {
+      const customUrl = typeof window !== "undefined"
+        ? localStorage.getItem("satir_arasi_incoming_ring_url_v1")
+        : null;
+      if (customUrl) {
+        try {
+          if (!customAudio) {
+            customAudio = new Audio(customUrl);
+            customAudio.loop = false;
+          }
+          customAudio.currentTime = 0;
+          customAudio.play().catch(() => playTones([784, 988, 784, 988], 0.16, 0.18));
+          return;
+        } catch {
+          // fallback below
+        }
+      }
       playTones([784, 988, 784, 988], 0.16, 0.18);
     } else {
       playTones([425, 425], 0.42, 0.1);
     }
   };
+
   ring();
   const interval = setInterval(ring, kind === "incoming" ? 1800 : 2800);
-  return () => clearInterval(interval);
+  return () => {
+    clearInterval(interval);
+    if (customAudio) {
+      customAudio.pause();
+      customAudio = null;
+    }
+  };
 }

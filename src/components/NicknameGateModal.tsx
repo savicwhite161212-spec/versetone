@@ -36,6 +36,7 @@ export function NicknameGateModal() {
     pendingGoogleUser,
     setPendingGoogleUser,
     enterAsGuest,
+    apiBaseUrl,
   } = useApp();
 
   const [mode, setMode] = useState<"REGISTER" | "LOGIN" | "GOOGLE_NICKNAME">(
@@ -77,21 +78,74 @@ export function NicknameGateModal() {
       setError("Google Client ID yapılandırılmamış.");
       return;
     }
-    const redirectUri =
-      window.location.hostname === "localhost"
-        ? "http://localhost:3000"
-        : window.location.hostname.endsWith(".vercel.app")
-        ? "https://versetone.vercel.app"
-        : window.location.origin;
-    const authUrl =
-      `https://accounts.google.com/o/oauth2/v2/auth` +
-      `?client_id=${encodeURIComponent(googleClientId)}` +
-      `&redirect_uri=${encodeURIComponent(redirectUri)}` +
-      `&response_type=token` +
-      `&scope=${encodeURIComponent("email profile")}` +
-      `&prompt=select_account`;
 
-    window.location.assign(authUrl);
+    const google = (window as unknown as {
+      google?: {
+        accounts?: {
+          oauth2?: {
+            initTokenClient: (config: {
+              client_id: string;
+              scope: string;
+              callback: (response: { access_token?: string; error?: string }) => void;
+            }) => { requestAccessToken: (options?: { prompt?: string }) => void };
+          };
+        };
+      };
+    }).google;
+
+    if (!google?.accounts?.oauth2) {
+      setError("Google giriş altyapısı yüklenemedi. Sayfayı yenileyip tekrar dene.");
+      return;
+    }
+
+    const client = google.accounts.oauth2.initTokenClient({
+      client_id: googleClientId,
+      scope: "openid email profile",
+      callback: async (response) => {
+        if (!response.access_token) {
+          setError(response.error || "Google oturumu başlatılamadı.");
+          return;
+        }
+
+        try {
+          const base = apiBaseUrl || process.env.NEXT_PUBLIC_API_URL || "";
+          const res = await fetch(`${base}/api/auth/google`, {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ accessToken: response.access_token }),
+          });
+          const data = await res.json() as {
+            ok?: boolean;
+            found?: boolean;
+            email?: string;
+            name?: string;
+            picture?: string;
+            profile?: unknown;
+            error?: string;
+          };
+
+          if (!data?.ok || !data.email) {
+            setError(data.error || "Google hesabı doğrulanamadı.");
+            return;
+          }
+
+          if (data.found && data.profile) {
+            loginWithGoogle(data.email, String(data.name || "Google Kullanıcısı"), data.picture);
+            return;
+          }
+
+          setPendingGoogleUser({
+            email: data.email,
+            name: data.name,
+            picture: data.picture,
+          });
+        } catch {
+          setError("Google hesabı bağlanırken hata oluştu.");
+        }
+      },
+    });
+
+    client.requestAccessToken({ prompt: "select_account" });
   };
 
   const handleSubmit = (e: React.FormEvent) => {

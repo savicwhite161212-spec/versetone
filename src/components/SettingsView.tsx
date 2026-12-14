@@ -220,6 +220,11 @@ export function SettingsView() {
   const [secError, setSecError] = useState<string | null>(null);
   const [ticketReason, setTicketReason] = useState("");
   const [isPreviewingAudio, setIsPreviewingAudio] = useState(false);
+  const [incomingRingUrl, setIncomingRingUrl] = useState(() =>
+    typeof window !== "undefined"
+      ? localStorage.getItem("satir_arasi_incoming_ring_url_v1") || ""
+      : ""
+  );
   const [showLockChangeForm, setShowLockChangeForm] = useState(false);
 
   const handleFileUpload = (
@@ -918,6 +923,70 @@ export function SettingsView() {
       {/* 4. Tuş Kombinasyonları */}
       {tab === "SHORTCUTS" && (
         <div className="space-y-6">
+          <div className="rounded-2xl border border-white/10 bg-[#151821]/90 p-6 space-y-4">
+            <div className="flex items-start justify-between gap-3">
+              <div>
+                <h2 className="text-sm font-semibold text-white">Gelen Arama Sesi</h2>
+                <p className="mt-1 text-[11px] text-gray-400">
+                  Birisi seni aradığında çalacak özel sesini yükleyebilirsin.
+                </p>
+              </div>
+              {incomingRingUrl && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    localStorage.removeItem("satir_arasi_incoming_ring_url_v1");
+                    setIncomingRingUrl("");
+                    showToast("Arama sesi varsayılana sıfırlandı.");
+                  }}
+                  className="rounded-lg border border-rose-500/30 px-2.5 py-1 text-[11px] text-rose-300 hover:bg-rose-500/10"
+                >
+                  Varsayılana Sıfırla
+                </button>
+              )}
+            </div>
+            <div className="flex flex-wrap items-center gap-2">
+              <label className="inline-flex cursor-pointer items-center gap-2 rounded-xl bg-indigo-600 px-3.5 py-2 text-xs font-medium text-white hover:bg-indigo-500">
+                <Upload className="h-3.5 w-3.5" />
+                <span>Arama Sesi Yükle</span>
+                <input
+                  type="file"
+                  accept="audio/*"
+                  className="hidden"
+                  onChange={(e) => {
+                    const file = e.target.files?.[0];
+                    if (!file) return;
+                    if (file.size > 3 * 1024 * 1024) {
+                      showToast("Arama sesi en fazla 3 MB olabilir.");
+                      e.target.value = "";
+                      return;
+                    }
+                    const reader = new FileReader();
+                    reader.onload = () => {
+                      if (typeof reader.result !== "string") return;
+                      localStorage.setItem("satir_arasi_incoming_ring_url_v1", reader.result);
+                      setIncomingRingUrl(reader.result);
+                      showToast("Özel arama sesi kaydedildi!");
+                    };
+                    reader.readAsDataURL(file);
+                  }}
+                />
+              </label>
+              {incomingRingUrl && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    const audio = new Audio(incomingRingUrl);
+                    audio.play().catch(() => showToast("Arama sesi oynatılamadı."));
+                  }}
+                  className="inline-flex items-center gap-1.5 rounded-xl border border-white/10 px-3.5 py-2 text-xs text-gray-200 hover:bg-white/10"
+                >
+                  <Play className="h-3.5 w-3.5" /> Önizle
+                </button>
+              )}
+            </div>
+          </div>
+
           <div className="rounded-2xl border border-white/10 bg-[#151821]/90 p-6 space-y-4">
             <div className="flex items-center justify-between gap-2">
               <h2 className="text-sm font-semibold text-white">

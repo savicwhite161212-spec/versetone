@@ -1606,10 +1606,15 @@ export function ChatAndRoomView() {
                         onClick={() =>
                           requestConfirm({
                             title: "Gruptan Ayrıl",
-                            message: "Bu gruptan ayrılmak istediğine emin misin?",
-                            confirmLabel: "Ayrıl",
+                            message: "Gruba ayrılma mesajı göndermeden çıkmak ister misin?",
+                            confirmLabel: "Normal Ayrıl",
+                            cancelLabel: "Sessizce Ayrıl",
                             onConfirm: () => {
-                              leaveGroupConversation(activeConv.id);
+                              leaveGroupConversation(activeConv.id, false);
+                              setShowAddGroupMembers(false);
+                            },
+                            onCancel: () => {
+                              leaveGroupConversation(activeConv.id, true);
                               setShowAddGroupMembers(false);
                             },
                           })

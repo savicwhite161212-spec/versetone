@@ -509,7 +509,7 @@ export function GlobalMiniPlayer() {
             <button
               type="button"
               onClick={toggleLoop}
-              title={isLooping ? "Tekrarı Kapat" : "Şarkıyı Tekrarla"}
+              title={isLooping ? "Şarkı/Liste Tekrarını Kapat" : "Şarkıyı ve Listeyi Tekrarla"}
               className={`rounded-lg p-1.5 transition ${
                 isLooping
                   ? "bg-indigo-500/25 text-indigo-300 border border-indigo-500/40"
