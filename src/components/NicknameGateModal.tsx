@@ -116,6 +116,7 @@ export function NicknameGateModal() {
               client_id: string;
               scope: string;
               callback: (response: { access_token?: string; error?: string }) => void;
+              error_callback?: (error: { type?: string; message?: string }) => void;
             }) => { requestAccessToken: (options?: { prompt?: string }) => void };
           };
         };
@@ -128,9 +129,31 @@ export function NicknameGateModal() {
       return;
     }
 
+    const redirectFallback = () => {
+      const redirectUri = `${window.location.origin}/home`;
+      const params = new URLSearchParams({
+        client_id: googleClientId,
+        redirect_uri: redirectUri,
+        response_type: "token",
+        scope: "openid email profile",
+        include_granted_scopes: "true",
+        prompt: "select_account",
+      });
+      window.location.assign(`https://accounts.google.com/o/oauth2/v2/auth?${params.toString()}`);
+    };
+
     const client = google.accounts.oauth2.initTokenClient({
       client_id: googleClientId,
       scope: "openid email profile",
+      error_callback: (googleError) => {
+        setIsGoogleLoading(false);
+        const type = String(googleError.type || "").toLowerCase();
+        if (type.includes("popup") || type.includes("blocked") || type.includes("failed")) {
+          redirectFallback();
+          return;
+        }
+        setError(googleError.message || "Google giriş penceresi açılamadı.");
+      },
       callback: async (response) => {
         if (!response.access_token) {
           setError(response.error || "Google oturumu başlatılamadı.");
