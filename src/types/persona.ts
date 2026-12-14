@@ -329,7 +329,6 @@ export type ActiveSection =
   | "CHAT"
   | "COMMUNITIES"
   | "QUESTS"
-  | "GRILL_ME"
   | "PROFILE"
   | "JOURNAL"
   | "THOUGHTS"
