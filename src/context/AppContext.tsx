@@ -253,7 +253,7 @@ interface AppContextValue {
   friendIds: string[];
   closeFriendIds: string[];
   friendRequests: FriendRequest[];
-  sendFriendRequest: (userId: string) => void;
+  sendFriendRequest: (userId: string) => Promise<void>;
   cancelFriendRequest: (userId: string) => void;
   acceptFriendRequest: (requestId: string) => void;
   rejectFriendRequest: (requestId: string) => void;
@@ -1503,10 +1503,12 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       tickCount += 1;
       // Her zaman küçük parça parça çeker: önce aktif sekme anahtarı, aralarda sırayla diğer tekil anahtarlar
       if (tickCount % 2 === 1) {
-        fetchKeys([primaryKeys[0]]);
+        fetchKeys(Array.from(new Set([primaryKeys[0], "friendRequests"])));
       } else {
         const idx = Math.floor(tickCount / 2) % secondaryRotation.length;
-        fetchKeys(secondaryRotation[idx]);
+        fetchKeys(
+          Array.from(new Set([...secondaryRotation[idx], "friendRequests"]))
+        );
       }
     };
     const intervalMs = activeSection === "CHAT" ? 20000 : 30000;
@@ -3185,7 +3187,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     return true;
   };
 
-  const sendFriendRequest = (userId: string) => {
+  const sendFriendRequest = async (userId: string): Promise<void> => {
     if (!requireAuthAction()) return;
     if (effectiveFriendIds.includes(userId)) {
       showToast("Bu kişiyle zaten arkadaşsınız.");
@@ -3209,23 +3211,32 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       status: "PENDING",
       createdAt: "Az önce",
     };
-    setFriendRequests((prev) => {
-      const next = [req, ...prev];
-      const apiBase = activeApiUrl || fallbackApiUrl || "";
-      lastLocalMutationAtRef.current = Date.now();
-      syncVersionRef.current += 1;
-      inFlightSyncsRef.current += 1;
-      fetch(`${apiBase}/api/sync`, {
+
+    const apiBase = activeApiUrl || fallbackApiUrl || "";
+    try {
+      const response = await fetch(`${apiBase}/api/sync`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ friendRequests: next }),
-      })
-        .catch(() => {})
-        .finally(() => {
-          inFlightSyncsRef.current = Math.max(0, inFlightSyncsRef.current - 1);
-        });
-      return next;
-    });
+        body: JSON.stringify({ friendRequests: [req] }),
+      });
+      if (!response.ok) {
+        const result = (await response.json().catch(() => null)) as
+          | { error?: string }
+          | null;
+        showToast(
+          result?.error ||
+            `Arkadaşlık isteği gönderilemedi (sunucu ${response.status}).`
+        );
+        return;
+      }
+    } catch {
+      showToast("Arkadaşlık isteği gönderilemedi. Bağlantını kontrol et.");
+      return;
+    }
+
+    lastLocalMutationAtRef.current = Date.now();
+    syncVersionRef.current += 1;
+    setFriendRequests((prev) => [req, ...prev.filter((r) => r.id !== req.id)]);
     const target = users.find((u) => u.id === userId);
     setNotifications((prev) => [
       {
