@@ -70,16 +70,16 @@ interface AppContextValue {
     email: string,
     password: string,
     nickname: string
-  ) => { ok: boolean; error?: string };
+  ) => Promise<{ ok: boolean; error?: string }>;
   loginAccount: (
     email: string,
     password: string
-  ) => { ok: boolean; error?: string };
+  ) => Promise<{ ok: boolean; error?: string }>;
   loginWithGoogle: (
     email: string,
     nickname: string,
     picture?: string
-  ) => { ok: boolean; error?: string };
+  ) => Promise<{ ok: boolean; error?: string }>;
   hasGoogleAccount: (email: string) => boolean;
   pendingGoogleUser: { email: string; name?: string; picture?: string } | null;
   setPendingGoogleUser: (
@@ -100,6 +100,8 @@ interface AppContextValue {
   currentUser: UserProfile;
   users: UserProfile[];
   updateCurrentUser: (patch: Partial<UserProfile>) => void;
+  updateNickname: (nickname: string) => Promise<{ ok: boolean; error?: string }>;
+  deleteOwnAccount: () => Promise<{ ok: boolean; error?: string }>;
   feedBackgroundUrl: string;
   setFeedBackgroundUrl: (url: string) => void;
   feedBgDim: number;
@@ -2049,11 +2051,11 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     }
   };
 
-  const registerAccount = (
+  const registerAccount = async (
     email: string,
     password: string,
     nickname: string
-  ): { ok: boolean; error?: string } => {
+  ): Promise<{ ok: boolean; error?: string }> => {
     const cleanEmail = email.trim().toLowerCase();
     const cleanNick = nickname.trim();
     if (!cleanEmail || !cleanEmail.includes("@")) {
@@ -2084,22 +2086,53 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
           .replace(/^_|_$/g, "") || "persona",
     };
 
+    if (
+      registeredProfiles.some(
+        (profile) =>
+          profile.nickname.trim().normalize("NFKC").toLocaleLowerCase("tr-TR") ===
+          cleanNick.normalize("NFKC").toLocaleLowerCase("tr-TR")
+      )
+    ) {
+      return { ok: false, error: "Bu nickname zaten kullanımda." };
+    }
+
+    let response: Response;
+    try {
+      response = await fetch("/api/auth/register", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ email: cleanEmail, password, profile: newProfile }),
+      });
+    } catch {
+      return { ok: false, error: "Sunucuya bağlanılamadı. Daha sonra tekrar dene." };
+    }
+    const result = (await response.json().catch(() => null)) as
+      | { ok?: boolean; error?: string; account?: { profile?: UserProfile } }
+      | null;
+    if (!response.ok || !result?.ok) {
+      return {
+        ok: false,
+        error: result?.error || "Hesap oluşturulamadı. Sunucu durumunu kontrol et.",
+      };
+    }
+
+    const savedProfile = result.account?.profile || newProfile;
     const updatedAccounts: RegisteredAccount[] = [
       ...accounts,
-      { id: `acc_${Date.now()}`, email: cleanEmail, password, profile: newProfile },
+      {
+        id: `acc_${Date.now()}`,
+        email: cleanEmail,
+        password,
+        profile: savedProfile,
+      },
     ];
     localStorage.setItem(
       "satir_arasi_accounts_v1",
       JSON.stringify(updatedAccounts)
     );
-    setRegisteredProfiles((prev) => mergeProfiles(prev, [newProfile]));
-    fetch(`${apiUrl}/api/auth/register`, {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ email: cleanEmail, password, profile: newProfile }),
-    }).catch(() => {});
+    setRegisteredProfiles((prev) => mergeProfiles(prev, [savedProfile]));
 
-    setCurrentUser(newProfile);
+    setCurrentUser(savedProfile);
     setCurrentEmail(cleanEmail);
     setIsGuest(false);
     setHasEnteredNickname(true);
@@ -2108,25 +2141,53 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     return { ok: true };
   };
 
-  const loginAccount = (
+  const loginAccount = async (
     email: string,
     password: string
-  ): { ok: boolean; error?: string } => {
+  ): Promise<{ ok: boolean; error?: string }> => {
     const cleanEmail = email.trim().toLowerCase();
-    const accounts = getStoredAccounts();
-    const found = accounts.find(
-      (a) => a.email === cleanEmail && a.password === password
-    );
-    if (!found) {
-      return { ok: false, error: "E-posta veya şifre hatalı." };
+    try {
+      const response = await fetch("/api/auth/login", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ email: cleanEmail, password }),
+      });
+      const result = (await response.json().catch(() => null)) as
+        | {
+            ok?: boolean;
+            error?: string;
+            account?: { email: string; password: string; profile: UserProfile };
+          }
+        | null;
+      if (!response.ok || !result?.ok || !result.account?.profile) {
+        return {
+          ok: false,
+          error: result?.error || "E-posta veya şifre hatalı.",
+        };
+      }
+      const found = result.account;
+      const accounts = getStoredAccounts();
+      const nextAccounts = [
+        ...accounts.filter((account) => account.email !== cleanEmail),
+        found,
+      ];
+      localStorage.setItem(
+        "satir_arasi_accounts_v1",
+        JSON.stringify(nextAccounts)
+      );
+      setRegisteredProfiles((prev) =>
+        mergeProfiles(prev, [found.profile])
+      );
+      setCurrentUser(found.profile);
+      setCurrentEmail(cleanEmail);
+      setIsGuest(false);
+      setHasEnteredNickname(true);
+      setShowNicknameModal(false);
+      showToast(`Tekrar hoş geldin, ${found.profile.nickname}!`);
+      return { ok: true };
+    } catch {
+      return { ok: false, error: "Giriş sunucusuna bağlanılamadı." };
     }
-    setCurrentUser(found.profile);
-    setCurrentEmail(found.email);
-    setIsGuest(false);
-    setHasEnteredNickname(true);
-    setShowNicknameModal(false);
-    showToast(`Tekrar hoş geldin, ${found.profile.nickname}!`);
-    return { ok: true };
   };
 
   const hasGoogleAccount = (email: string): boolean => {
@@ -2134,11 +2195,11 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     return getStoredAccounts().some((a) => a.email === cleanEmail);
   };
 
-  const loginWithGoogle = (
+  const loginWithGoogle = async (
     email: string,
     nickname: string,
     picture?: string
-  ): { ok: boolean; error?: string } => {
+  ): Promise<{ ok: boolean; error?: string }> => {
     const cleanEmail = email.trim().toLowerCase();
     const cleanNick = nickname.trim();
     if (!cleanEmail || !cleanEmail.includes("@")) {
@@ -2153,6 +2214,16 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     const existingProfile = existingLocal?.profile || existingRemote;
     if (!existingProfile && !cleanNick) {
       return { ok: false, error: "Google hesabın için görünecek bir nickname gir." };
+    }
+    if (
+      !existingProfile &&
+      registeredProfiles.some(
+        (profile) =>
+          profile.nickname.trim().normalize("NFKC").toLocaleLowerCase("tr-TR") ===
+          cleanNick.normalize("NFKC").toLocaleLowerCase("tr-TR")
+      )
+    ) {
+      return { ok: false, error: "Bu nickname zaten kullanımda." };
     }
 
     const profileToUse: UserProfile = existingProfile
@@ -2170,6 +2241,35 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
               .replace(/^_|_$/g, "") || "persona",
         };
 
+    if (!existingProfile) {
+      let response: Response;
+      try {
+        response = await fetch("/api/auth/register", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            email: cleanEmail,
+            password: "__google_oauth__",
+            profile: profileToUse,
+          }),
+        });
+      } catch {
+        return { ok: false, error: "Google hesabı sunucuya kaydedilemedi." };
+      }
+      const result = (await response.json().catch(() => null)) as
+        | { ok?: boolean; error?: string; account?: { profile?: UserProfile } }
+        | null;
+      if (!response.ok || !result?.ok) {
+        return {
+          ok: false,
+          error: result?.error || "Google hesabı oluşturulamadı.",
+        };
+      }
+      if (result.account?.profile) {
+        Object.assign(profileToUse, result.account.profile);
+      }
+    }
+
     if (!existingLocal) {
       const nextAccs = [
         ...accounts,
@@ -2181,31 +2281,6 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         },
       ];
       localStorage.setItem("satir_arasi_accounts_v1", JSON.stringify(nextAccs));
-      fetch(`${apiUrl}/api/auth/register`, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          email: cleanEmail,
-          password: "__google_oauth__",
-          profile: profileToUse,
-        }),
-      })
-        .then((r) => r.json())
-        .then((data: { ok?: boolean; existing?: boolean; account?: { profile?: UserProfile } }) => {
-          if (data?.existing && data.account?.profile?.id) {
-            const existingP = {
-              ...data.account.profile,
-              email: data.account.profile.email || cleanEmail,
-            };
-            setCurrentUser(existingP);
-            setRegisteredProfiles((prev) => mergeProfiles(prev, [existingP]));
-            const latest = getStoredAccounts().map((a) =>
-              a.email === cleanEmail ? { ...a, profile: existingP } : a
-            );
-            localStorage.setItem("satir_arasi_accounts_v1", JSON.stringify(latest));
-          }
-        })
-        .catch(() => {});
     }
     setRegisteredProfiles((prev) => mergeProfiles(prev, [profileToUse]));
 
@@ -2261,6 +2336,84 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       }
       return updated;
     });
+  };
+
+  const updateNickname = async (
+    nickname: string
+  ): Promise<{ ok: boolean; error?: string }> => {
+    const cleanNickname = nickname.trim();
+    if (!cleanNickname || cleanNickname.length > 28) {
+      return { ok: false, error: "Nickname 1-28 karakter olmalı." };
+    }
+    if (isGuest || !currentEmail) {
+      return { ok: false, error: "Nickname değiştirmek için giriş yapmalısın." };
+    }
+    try {
+      const response = await fetch("/api/profile/nickname", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ nickname: cleanNickname }),
+      });
+      const result = (await response.json().catch(() => null)) as
+        | { ok?: boolean; error?: string; profile?: UserProfile }
+        | null;
+      if (!response.ok || !result?.ok || !result.profile) {
+        return {
+          ok: false,
+          error: result?.error || "Nickname güncellenemedi.",
+        };
+      }
+      updateCurrentUser({
+        nickname: result.profile.nickname,
+        username: result.profile.username,
+      });
+      return { ok: true };
+    } catch {
+      return { ok: false, error: "Nickname güncellenirken bağlantı hatası oluştu." };
+    }
+  };
+
+  const deleteOwnAccount = async (): Promise<{ ok: boolean; error?: string }> => {
+    if (isGuest || !currentEmail) {
+      return { ok: false, error: "Hesabı silmek için giriş yapmalısın." };
+    }
+    try {
+      const response = await fetch("/api/account", { method: "DELETE" });
+      const result = (await response.json().catch(() => null)) as
+        | { ok?: boolean; error?: string }
+        | null;
+      if (!response.ok || !result?.ok) {
+        return {
+          ok: false,
+          error: result?.error || "Hesap silinemedi.",
+        };
+      }
+
+      const accounts = getStoredAccounts().filter(
+        (account) => account.email !== currentEmail
+      );
+      localStorage.setItem("satir_arasi_accounts_v1", JSON.stringify(accounts));
+      localStorage.removeItem("satir_arasi_state_v1");
+      setRegisteredProfiles((prev) => prev.filter((p) => p.id !== currentUser.id));
+      setFriendRequests((prev) =>
+        prev.filter(
+          (request) =>
+            request.fromUserId !== currentUser.id &&
+            request.toUserId !== currentUser.id
+        )
+      );
+      setIsGuest(true);
+      setHasEnteredNickname(false);
+      setCurrentEmail(null);
+      setIsAdminVerified(false);
+      setCurrentUser(DEFAULT_CURRENT_USER);
+      setActiveSection("FEED");
+      setShowNicknameModal(true);
+      showToast("Hesabın ve sunucudaki hesabına ait içerikler silindi.");
+      return { ok: true };
+    } catch {
+      return { ok: false, error: "Hesap silinirken bağlantı hatası oluştu." };
+    }
   };
 
   const patternsEqual = (a?: number[], b?: number[]) => {
@@ -6265,6 +6418,8 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         currentUser,
         users,
         updateCurrentUser,
+        updateNickname,
+        deleteOwnAccount,
         feedBackgroundUrl,
         setFeedBackgroundUrl,
         feedBgDim,

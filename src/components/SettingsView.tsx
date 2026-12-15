@@ -36,7 +36,11 @@ import { RealSongSearch } from "./RealSongSearch";
 export function SettingsView() {
   const {
     currentUser,
+    isGuest,
     updateCurrentUser,
+    updateNickname,
+    deleteOwnAccount,
+    requestConfirm,
     feedBackgroundUrl,
     setFeedBackgroundUrl,
     feedBgDim,
@@ -272,10 +276,17 @@ export function SettingsView() {
     reader.readAsDataURL(file);
   };
 
-  const saveProfile = (e: React.FormEvent) => {
+  const saveProfile = async (e: React.FormEvent) => {
     e.preventDefault();
+    const cleanNickname = nickname.trim() || currentUser.nickname;
+    if (cleanNickname !== currentUser.nickname) {
+      const result = await updateNickname(cleanNickname);
+      if (!result.ok) {
+        showToast(result.error || "Nickname güncellenemedi.");
+        return;
+      }
+    }
     updateCurrentUser({
-      nickname: nickname.trim() || currentUser.nickname,
       bio: bio.trim(),
       currentMood: mood,
       featuredQuote: quoteText.trim()
@@ -1335,6 +1346,38 @@ export function SettingsView() {
               </div>
             )}
           </div>
+
+          {!isGuest && (
+            <div className="rounded-2xl border border-rose-500/25 bg-rose-950/15 p-6 space-y-3">
+              <h3 className="text-sm font-semibold text-rose-200">
+                Hesabı Kalıcı Olarak Sil
+              </h3>
+              <p className="text-xs leading-relaxed text-gray-400">
+                Hesabın, profilin, paylaşımların, arkadaşlık isteklerin ve
+                hesabına bağlı sunucu verileri silinir. Bu işlem geri alınamaz.
+              </p>
+              <button
+                type="button"
+                onClick={() =>
+                  requestConfirm({
+                    title: "Hesabını Kalıcı Olarak Sil",
+                    message:
+                      "Hesabın ve hesabına bağlı sunucu verileri kalıcı olarak silinecek. Devam etmek istiyor musun?",
+                    confirmLabel: "Hesabı Kalıcı Olarak Sil",
+                    onConfirm: async () => {
+                      const result = await deleteOwnAccount();
+                      if (!result.ok) {
+                        showToast(result.error || "Hesap silinemedi.");
+                      }
+                    },
+                  })
+                }
+                className="rounded-xl bg-rose-600 px-4 py-2 text-xs font-semibold text-white hover:bg-rose-500"
+              >
+                Hesabımı Sil
+              </button>
+            </div>
+          )}
         </div>
       )}
 

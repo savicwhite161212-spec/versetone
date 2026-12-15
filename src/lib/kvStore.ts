@@ -120,6 +120,48 @@ export async function kvSetJson(key: string, value: unknown): Promise<void> {
   }
 }
 
+export async function kvSetJsonIfAbsent(
+  key: string,
+  value: unknown
+): Promise<boolean> {
+  if (!isRedisConfigured()) {
+    throw new Error("Redis yapılandırılmamış.");
+  }
+  const serialized = JSON.stringify(value);
+  const result = REDIS_URL
+    ? await getRedisClient().set(key, serialized, "NX")
+    : await restCommand<string>(["SET", key, serialized, "NX"]);
+  return result === "OK";
+}
+
+export async function kvDelete(key: string): Promise<void> {
+  if (!isRedisConfigured()) {
+    throw new Error("Redis yapılandırılmamış.");
+  }
+  if (REDIS_URL) {
+    await getRedisClient().del(key);
+    return;
+  }
+  await restCommand(["DEL", key]);
+}
+
+export async function kvDeleteJsonIfValue(
+  key: string,
+  expectedValue: unknown
+): Promise<void> {
+  if (!isRedisConfigured()) {
+    throw new Error("Redis yapılandırılmamış.");
+  }
+  const serialized = JSON.stringify(expectedValue);
+  const script =
+    "if redis.call('GET', KEYS[1]) == ARGV[1] then return redis.call('DEL', KEYS[1]) else return 0 end";
+  if (REDIS_URL) {
+    await getRedisClient().eval(script, 1, key, serialized);
+    return;
+  }
+  await restCommand(["EVAL", script, 1, key, serialized]);
+}
+
 export function mergeById<T extends { id?: string }>(
   base: T[],
   incoming: T[]

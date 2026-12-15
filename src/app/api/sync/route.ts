@@ -3,11 +3,14 @@ import {
   isRedisConfigured,
   kvGetJson,
   kvSetJson,
+  kvSetJsonIfAbsent,
+  kvDeleteJsonIfValue,
   mergeById,
   SHARED_KEYS,
 } from "@/lib/kvStore";
 import { emitRealtimeEvent } from "@/lib/realtimeBus";
 import { checkRateLimit, rateLimitResponse } from "@/lib/security";
+import { normalizeNickname } from "@/lib/nickname";
 
 type AnyItem = { id?: string; [k: string]: unknown };
 
@@ -162,6 +165,69 @@ export async function POST(req: Request) {
     }
     const body = JSON.parse(rawBody) as Record<string, unknown>;
     const updatedKeys: string[] = [];
+    const previousNicknames: Array<{ key: string; userId: string }> = [];
+    if (Array.isArray(body.registeredProfiles)) {
+      const existingProfiles =
+        (await kvGetJson<AnyItem[]>("shared:registeredProfiles")) ?? [];
+      const existingById = new Map(
+        existingProfiles
+          .filter(
+            (item): item is AnyItem & { id: string } =>
+              typeof item?.id === "string"
+          )
+          .map((item) => [item.id, item])
+      );
+      const incomingProfiles = body.registeredProfiles as AnyItem[];
+      const changedProfiles = incomingProfiles.filter(
+        (profile): profile is AnyItem & { id: string; nickname: string } => {
+        if (!profile?.id || typeof profile.nickname !== "string") return false;
+        const previous = existingById.get(profile.id);
+        return (
+          !previous ||
+          normalizeNickname(String(previous.nickname || "")) !==
+            normalizeNickname(profile.nickname)
+        );
+      });
+      const reservedNames = new Map<string, string>();
+      for (const profile of changedProfiles) {
+        const normalized = normalizeNickname(String(profile.nickname));
+        if (!normalized) continue;
+        const conflict = existingProfiles.find(
+          (existing) =>
+            existing.id !== profile.id &&
+            normalizeNickname(String(existing.nickname || "")) === normalized
+        );
+        const batchConflict = reservedNames.get(normalized);
+        if (conflict || (batchConflict && batchConflict !== profile.id)) {
+          return NextResponse.json(
+            { ok: false, error: "Bu nickname zaten kullanımda." },
+            { status: 409 }
+          );
+        }
+        const nameKey = `nickname:${normalized}`;
+        const reserved = await kvSetJsonIfAbsent(nameKey, profile.id);
+        if (!reserved) {
+          const owner = await kvGetJson<string>(nameKey);
+          if (owner !== profile.id) {
+            return NextResponse.json(
+              { ok: false, error: "Bu nickname zaten kullanımda." },
+              { status: 409 }
+            );
+          }
+        }
+        reservedNames.set(normalized, profile.id);
+        const previous = existingById.get(profile.id);
+        if (previous?.nickname) {
+          const previousName = normalizeNickname(String(previous.nickname));
+          if (previousName && previousName !== normalized) {
+            previousNicknames.push({
+              key: `nickname:${previousName}`,
+              userId: profile.id,
+            });
+          }
+        }
+      }
+    }
     const existingDeleted =
       (await kvGetJson<string[]>("shared:deletedIds")) ?? [];
     const incomingDeleted = Array.isArray(body.deletedIds)
@@ -338,11 +404,22 @@ export async function POST(req: Request) {
     if (updatedKeys.length > 0) {
       emitRealtimeEvent({ type: "sync", keys: updatedKeys, ts: Date.now() });
     }
+    await Promise.all(
+      previousNicknames.map(({ key, userId }) =>
+        kvDeleteJsonIfValue(key, userId)
+      )
+    );
     return NextResponse.json({ ok: true });
-  } catch {
+  } catch (error) {
     return NextResponse.json(
-      { ok: false, error: "Geçersiz JSON veya sunucu hatası" },
-      { status: 400 }
+      {
+        ok: false,
+        error:
+          error instanceof Error
+            ? error.message
+            : "Geçersiz JSON veya sunucu hatası",
+      },
+      { status: 500 }
     );
   }
 }

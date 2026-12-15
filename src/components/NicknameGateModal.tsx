@@ -183,7 +183,14 @@ export function NicknameGateModal() {
           }
 
           if (data.found && data.profile) {
-            loginWithGoogle(data.email, String(data.name || "Google Kullanıcısı"), data.picture);
+            const result = await loginWithGoogle(
+              data.email,
+              String(data.name || "Google Kullanıcısı"),
+              data.picture
+            );
+            if (!result.ok) {
+              setError(result.error || "Google ile giriş yapılamadı.");
+            }
             return;
           }
 
@@ -202,18 +209,18 @@ export function NicknameGateModal() {
     client.requestAccessToken({ prompt: "select_account" });
   };
 
-  const handleSubmit = (e: React.FormEvent) => {
+  const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setError(null);
 
     if (mode === "REGISTER") {
-      const res = registerAccount(email, password, nickname);
+      const res = await registerAccount(email, password, nickname);
       if (!res.ok) setError(res.error || "Kayıt olunamadı.");
     } else if (mode === "LOGIN") {
-      const res = loginAccount(email, password);
+      const res = await loginAccount(email, password);
       if (!res.ok) setError(res.error || "Giriş yapılamadı.");
     } else if (mode === "GOOGLE_NICKNAME" && pendingGoogleUser) {
-      const res = loginWithGoogle(
+      const res = await loginWithGoogle(
         pendingGoogleUser.email,
         nickname,
         pendingGoogleUser.picture
