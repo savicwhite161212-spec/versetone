@@ -1300,13 +1300,29 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
               ),
             }));
           lastSyncedPerKeyRef.current.posts = JSON.stringify(cleanedPosts);
-          setPosts(cleanedPosts);
+            setPosts((prev) =>
+              cleanedPosts.length > 0
+                ? cleanedPosts
+                : prev.filter(
+                    (post) =>
+                      post?.id &&
+                      !del.has(post.id) &&
+                      !del.has(post.authorId)
+                  )
+            );
         }
         if (Array.isArray(remote.playlists)) {
           lastSyncedPerKeyRef.current.playlists = JSON.stringify(
             remote.playlists
           );
-          setPlaylists(remote.playlists);
+            setPlaylists((prev) =>
+              remote.playlists.length > 0
+                ? remote.playlists
+                : prev.filter(
+                    (playlist) =>
+                      playlist?.id && !deletedIdsRef.current.has(playlist.id)
+                  )
+            );
         }
         if (Array.isArray(remote.friendRequests)) {
           const remoteList = remote.friendRequests as FriendRequest[];
@@ -1351,17 +1367,39 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
               }))
           );
           lastSyncedPerKeyRef.current.conversations = JSON.stringify(cleaned);
-          setConversations(cleaned);
+          setConversations((prev) =>
+            cleaned.length > 0
+              ? cleaned
+              : prev.filter(
+                  (conversation) =>
+                    conversation?.id &&
+                    !deletedIdsRef.current.has(conversation.id)
+                )
+          );
         }
         if (Array.isArray(remote.reports)) {
           lastSyncedPerKeyRef.current.reports = JSON.stringify(remote.reports);
-          setReports(remote.reports);
+          setReports((prev) =>
+            remote.reports.length > 0
+              ? remote.reports
+              : prev.filter(
+                  (report) =>
+                    report?.id && !deletedIdsRef.current.has(report.id)
+                )
+          );
         }
         if (Array.isArray(remote.supportTickets)) {
           lastSyncedPerKeyRef.current.supportTickets = JSON.stringify(
             remote.supportTickets
           );
-          setSupportTickets(remote.supportTickets);
+          setSupportTickets((prev) =>
+            remote.supportTickets.length > 0
+              ? remote.supportTickets
+              : prev.filter(
+                  (ticket) =>
+                    ticket?.id && !deletedIdsRef.current.has(ticket.id)
+                )
+          );
         }
         if (
           Array.isArray(remote.registeredProfiles) &&
@@ -1383,7 +1421,14 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
           lastSyncedPerKeyRef.current.adminRequests = JSON.stringify(
             remote.adminRequests
           );
-          setAdminRequests(remote.adminRequests);
+          setAdminRequests((prev) =>
+            remote.adminRequests.length > 0
+              ? remote.adminRequests
+              : prev.filter(
+                  (request) =>
+                    request?.id && !deletedIdsRef.current.has(request.id)
+                )
+          );
         }
         if (Array.isArray(remote.adminEmails) && remote.adminEmails.length > 0) {
           setAdminEmails(
@@ -1398,35 +1443,59 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
           setAdminPasswords((prev) => ({ ...prev, ...remote.adminPasswords }));
         }
         if (Array.isArray(remote.adminPasswordChangedEmails)) {
-          setAdminPasswordChangedEmails(remote.adminPasswordChangedEmails);
+          setAdminPasswordChangedEmails((prev) =>
+            remote.adminPasswordChangedEmails.length > 0
+              ? remote.adminPasswordChangedEmails
+              : prev
+          );
         }
         if (Array.isArray(remote.bannedUserIds)) {
           lastSyncedPerKeyRef.current.bannedUserIds = JSON.stringify(
             remote.bannedUserIds
           );
-          setBannedUserIds(remote.bannedUserIds);
+          setBannedUserIds((prev) =>
+            remote.bannedUserIds.length > 0 ? remote.bannedUserIds : prev
+          );
         }
         if (Array.isArray(remote.mutedUserIds)) {
           lastSyncedPerKeyRef.current.mutedUserIds = JSON.stringify(
             remote.mutedUserIds
           );
-          setMutedUserIds(remote.mutedUserIds);
+          setMutedUserIds((prev) =>
+            remote.mutedUserIds.length > 0 ? remote.mutedUserIds : prev
+          );
         }
         if (remote.muteSanctions && typeof remote.muteSanctions === "object" && !Array.isArray(remote.muteSanctions)) {
           lastSyncedPerKeyRef.current.muteSanctions = JSON.stringify(remote.muteSanctions);
-          setMuteSanctions(remote.muteSanctions as Record<string, ModerationSanction>);
+          setMuteSanctions((prev) =>
+            Object.keys(remote.muteSanctions).length > 0
+              ? (remote.muteSanctions as Record<string, ModerationSanction>)
+              : prev
+          );
         }
         if (remote.banSanctions && typeof remote.banSanctions === "object" && !Array.isArray(remote.banSanctions)) {
           lastSyncedPerKeyRef.current.banSanctions = JSON.stringify(remote.banSanctions);
-          setBanSanctions(remote.banSanctions as Record<string, ModerationSanction>);
+          setBanSanctions((prev) =>
+            Object.keys(remote.banSanctions).length > 0
+              ? (remote.banSanctions as Record<string, ModerationSanction>)
+              : prev
+          );
         }
         if (Array.isArray(remote.bannedDeviceIds)) {
           lastSyncedPerKeyRef.current.bannedDeviceIds = JSON.stringify(remote.bannedDeviceIds);
-          setBannedDeviceIds(remote.bannedDeviceIds);
+          setBannedDeviceIds((prev) =>
+            remote.bannedDeviceIds.length > 0
+              ? remote.bannedDeviceIds
+              : prev
+          );
         }
         if (remote.userDeviceIds && typeof remote.userDeviceIds === "object" && !Array.isArray(remote.userDeviceIds)) {
           lastSyncedPerKeyRef.current.userDeviceIds = JSON.stringify(remote.userDeviceIds);
-          setUserDeviceIds(remote.userDeviceIds as Record<string, string[]>);
+          setUserDeviceIds((prev) =>
+            Object.keys(remote.userDeviceIds).length > 0
+              ? (remote.userDeviceIds as Record<string, string[]>)
+              : prev
+          );
         }
         if (remote.xpByUser && typeof remote.xpByUser === "object" && !Array.isArray(remote.xpByUser)) {
           lastSyncedPerKeyRef.current.xpByUser = JSON.stringify(remote.xpByUser);
@@ -1448,7 +1517,14 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
             (r) => r?.id && !deletedIdsRef.current.has(r.id)
           );
           lastSyncedPerKeyRef.current.communityRooms = JSON.stringify(cleanedRooms);
-          setCommunityRooms(cleanedRooms);
+          setCommunityRooms((prev) =>
+            cleanedRooms.length > 0
+              ? cleanedRooms
+              : prev.filter(
+                  (room) =>
+                    room?.id && !deletedIdsRef.current.has(room.id)
+                )
+          );
         }
       } catch {
         // ignore network errors
