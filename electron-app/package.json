@@ -1,6 +1,6 @@
 {
   "name": "versetone-desktop",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "description": "Versetone desktop application",
   "private": true,
   "author": "Versetone",
@@ -8,8 +8,7 @@
   "scripts": {
     "start": "electron .",
     "icons:win": "node scripts/create-icon.cjs",
-    "dist:win": "npm run icons:win && electron-builder --win nsis",
-    "release:win": "npm run icons:win && electron-builder --win nsis --publish always"
+    "dist:win": "npm run icons:win && electron-builder --win nsis"
   },
   "dependencies": {
     "electron-updater": "^6.8.11"
