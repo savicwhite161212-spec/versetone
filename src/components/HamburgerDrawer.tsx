@@ -1,6 +1,7 @@
 "use client";
 
 import React from "react";
+import Link from "next/link";
 import {
   Menu,
   X,
@@ -20,8 +21,6 @@ import {
   ListMusic,
   LifeBuoy,
   UserCheck,
-  Check,
-  Trash2,
   Sun,
   Moon,
   Monitor,
@@ -31,6 +30,10 @@ import {
 } from "lucide-react";
 import { useApp } from "@/context/AppContext";
 import { ActiveSection } from "@/types/persona";
+
+const subscribeToNoDesktopEvents = () => () => {};
+const getIsDesktopApp = () =>
+  Boolean(window.versetoneDesktop?.isDesktopApp);
 
 export function HamburgerDrawer() {
   const {
@@ -49,9 +52,6 @@ export function HamburgerDrawer() {
     setShowNicknameModal,
     logout,
     notifications,
-    markAllNotificationsRead,
-    markNotificationRead,
-    deleteNotification,
     isAdmin,
     supportTickets,
     createSupportTicket,
@@ -62,8 +62,14 @@ export function HamburgerDrawer() {
     setThemeMode,
   } = useApp();
 
-  const [showNotifs, setShowNotifs] = React.useState(false);
   const [showTicketModal, setShowTicketModal] = React.useState(false);
+  const [handoffBusy, setHandoffBusy] = React.useState(false);
+  const [handoffError, setHandoffError] = React.useState<string | null>(null);
+  const isDesktopApp = React.useSyncExternalStore(
+    subscribeToNoDesktopEvents,
+    getIsDesktopApp,
+    () => false
+  );
   const [ticketCategory, setTicketCategory] = React.useState<
     "GENERAL" | "JOURNAL_RESET"
   >("GENERAL");
@@ -164,6 +170,12 @@ export function HamburgerDrawer() {
           label: "Ayarlar & Arşiv",
           icon: <Settings className="h-4 w-4 text-gray-400" />,
         },
+        {
+          id: "NOTIFICATIONS",
+          label: "Bildirimler",
+          icon: <Bell className="h-4 w-4 text-amber-300" />,
+          badge: unreadNotifs > 0 ? unreadNotifs : undefined,
+        },
         ...(isAdmin
           ? [
               {
@@ -219,8 +231,8 @@ export function HamburgerDrawer() {
             <button
               type="button"
               onClick={() => {
-                setDrawerOpen(true);
-                setShowNotifs(true);
+                setActiveSection("NOTIFICATIONS");
+                setDrawerOpen(false);
               }}
               title="Bildirimler"
               aria-label="Bildirimler"
@@ -356,91 +368,62 @@ export function HamburgerDrawer() {
         </nav>
 
         <div className="mt-2 space-y-1.5 shrink-0 border-t border-white/10 pt-2.5">
-          {/* Bildirimler Butonu */}
-          <button
-            onClick={() => setShowNotifs((v) => !v)}
-            className="flex w-full items-center justify-between rounded-xl border border-white/10 bg-white/5 px-3.5 py-2 text-xs text-gray-200 hover:bg-white/10"
-          >
-            <div className="flex items-center gap-2">
-              <Bell className="h-3.5 w-3.5 text-amber-300" />
-              <span>Bildirimler</span>
-            </div>
-            {unreadNotifs > 0 && (
-              <span className="rounded-full bg-rose-500 px-1.5 py-0.5 text-[10px] font-bold text-white">
-                {unreadNotifs}
-              </span>
-            )}
-          </button>
-
-          {showNotifs && (
-            <div className="max-h-44 overflow-y-auto space-y-1.5 rounded-xl border border-white/10 bg-[#0F1115] p-2">
-              {notifications.length > 0 && unreadNotifs > 0 && (
-                <button
-                  type="button"
-                  onClick={markAllNotificationsRead}
-                  className="w-full rounded-lg bg-white/5 px-2 py-1 text-[10px] font-medium text-indigo-300 hover:bg-white/10"
-                >
-                  Tümünü Okundu İşaretle
-                </button>
-              )}
-              {notifications.length === 0 ? (
-                <div className="py-3 text-center text-[11px] text-gray-500">
-                  Bildirim yok.
-                </div>
-              ) : (
-                notifications.map((n) => (
-                  <div
-                    key={n.id}
-                    className={`flex items-start justify-between gap-1.5 rounded-lg p-2 text-left text-[11px] transition ${
-                      n.read ? "opacity-60 hover:bg-white/5" : "bg-indigo-500/10 border border-indigo-500/20"
-                    }`}
-                  >
-                    <button
-                      type="button"
-                      onClick={() => {
-                        if (n.targetSection) setActiveSection(n.targetSection);
-                        setDrawerOpen(false);
-                      }}
-                      className="min-w-0 flex-1 text-left"
-                    >
-                      <div className="font-semibold text-white truncate">
-                        {n.title}
-                      </div>
-                      <div className="text-gray-400 break-words">{n.body}</div>
-                    </button>
-                    <div className="flex items-center gap-1 shrink-0">
-                      {!n.read && (
-                        <button
-                          type="button"
-                          title="Okundu Olarak İşaretle"
-                          onClick={() => markNotificationRead(n.id)}
-                          className="rounded p-1 text-emerald-400 hover:bg-emerald-500/15"
-                        >
-                          <Check className="h-3 w-3" />
-                        </button>
-                      )}
-                      <button
-                        type="button"
-                        title="Bildirimi Sil"
-                        onClick={() => deleteNotification(n.id)}
-                        className="rounded p-1 text-gray-500 hover:bg-rose-500/15 hover:text-rose-400"
-                      >
-                        <Trash2 className="h-3 w-3" />
-                      </button>
-                    </div>
-                  </div>
-                ))
-              )}
-            </div>
-          )}
-
-          <a
+          <Link
             href="/uygulama"
             className="flex w-full items-center justify-center gap-2 rounded-xl border border-indigo-400/25 bg-indigo-400/10 py-2 text-xs font-medium text-indigo-200 transition hover:bg-indigo-400/20"
           >
             <MonitorDown className="h-3.5 w-3.5" />
             <span>Windows uygulamasını indir</span>
-          </a>
+          </Link>
+
+          {!isGuest && currentEmail && !isDesktopApp && (
+            <div className="space-y-1">
+              <button
+                type="button"
+                disabled={handoffBusy}
+                onClick={async () => {
+                  setHandoffBusy(true);
+                  setHandoffError(null);
+                  try {
+                    const response = await fetch("/api/auth/handoff", {
+                      method: "POST",
+                      headers: { "Content-Type": "application/json" },
+                    });
+                    const result = (await response.json()) as {
+                      ok?: boolean;
+                      deepLink?: string;
+                      error?: string;
+                    };
+                    if (!response.ok || !result.ok || !result.deepLink) {
+                      throw new Error(result.error || "Uygulamaya giriş aktarılamadı.");
+                    }
+                    window.location.assign(result.deepLink);
+                  } catch (error) {
+                    setHandoffError(
+                      error instanceof Error
+                        ? error.message
+                        : "Uygulamaya giriş aktarılamadı."
+                    );
+                  } finally {
+                    setHandoffBusy(false);
+                  }
+                }}
+                className="flex w-full items-center justify-center gap-2 rounded-xl border border-emerald-400/25 bg-emerald-400/10 py-2 text-xs font-medium text-emerald-200 transition hover:bg-emerald-400/20 disabled:cursor-wait disabled:opacity-60"
+              >
+                <Monitor className="h-3.5 w-3.5" />
+                <span>
+                  {handoffBusy
+                    ? "Giriş aktarılıyor..."
+                    : "Masaüstü uygulamasında aç"}
+                </span>
+              </button>
+              {handoffError && (
+                <p role="alert" className="px-1 text-[10px] text-rose-300">
+                  {handoffError}
+                </p>
+              )}
+            </div>
+          )}
 
           {currentEmail && (
             <div className="rounded-xl border border-white/10 bg-white/5 px-3 py-2 text-[11px] text-indigo-300 truncate">

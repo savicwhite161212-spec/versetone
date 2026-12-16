@@ -209,6 +209,7 @@ export interface AppNotification {
   body: string;
   read: boolean;
   createdAt: string;
+  createdAtMs?: number;
   targetSection?: ActiveSection;
 }
 
@@ -333,5 +334,6 @@ export type ActiveSection =
   | "JOURNAL"
   | "THOUGHTS"
   | "READING_LIST"
+  | "NOTIFICATIONS"
   | "SETTINGS"
   | "ADMIN";

@@ -12,6 +12,7 @@ const SECTION_TO_SLUG: Record<ActiveSection, string> = {
   JOURNAL: "journal",
   THOUGHTS: "thoughts",
   READING_LIST: "reading-list",
+  NOTIFICATIONS: "notifications",
   SETTINGS: "settings",
   ADMIN: "admin",
 };

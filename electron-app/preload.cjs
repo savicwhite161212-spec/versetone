@@ -11,6 +11,31 @@ const desktopApi = {
   version: process.versions.electron,
 };
 
+let authHandoffListener;
+let pendingAuthHandoff;
+if (!isScreenPicker) {
+  ipcRenderer.on("versetone:auth-handoff", (_event, result) => {
+    if (authHandoffListener) {
+      authHandoffListener(result);
+    } else {
+      pendingAuthHandoff = result;
+    }
+  });
+  Object.assign(desktopApi, {
+    onAuthHandoff: (callback) => {
+      authHandoffListener = callback;
+      if (pendingAuthHandoff) {
+        const result = pendingAuthHandoff;
+        pendingAuthHandoff = null;
+        callback(result);
+      }
+      return () => {
+        if (authHandoffListener === callback) authHandoffListener = null;
+      };
+    },
+  });
+}
+
 if (isScreenPicker) {
   Object.assign(desktopApi, {
     getDisplaySources: () => ipcRenderer.invoke("versetone:display-sources"),

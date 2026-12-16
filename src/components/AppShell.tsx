@@ -21,6 +21,7 @@ import { ListeningRoomAudioHost } from "./ListeningRoomAudioHost";
 import { VoiceCallPanel } from "./VoiceCallPanel";
 import { AdminPanelView } from "./AdminPanelView";
 import { PlaylistsView } from "./PlaylistsView";
+import { NotificationsView } from "./NotificationsView";
 
 export function AppShell() {
   const {
@@ -404,6 +405,7 @@ export function AppShell() {
           </div>
         )}
         {activeSection === "SETTINGS" && <SettingsView />}
+        {activeSection === "NOTIFICATIONS" && <NotificationsView />}
         {activeSection === "ADMIN" && <AdminPanelView />}
       </div>
 

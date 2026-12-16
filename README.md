@@ -31,6 +31,8 @@ not launch a browser. The app uses the same server-backed UI and account, chat,
 music, community, and call features as the site. Site releases are available
 when the app opens. Desktop-shell releases are published as GitHub Releases and
 installed through the app updater after a user-confirmed restart.
+Signed-in users can open the desktop app from the site without entering their
+password again; the handoff uses a short-lived, single-use server token.
 
 To publish a Windows x64 installer, update `electron-app/package.json`'s version
 and push a matching `v<version>` tag. The desktop release workflow builds the

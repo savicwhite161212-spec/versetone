@@ -264,7 +264,7 @@ export function NicknameGateModal() {
         <p className="mt-1.5 text-xs text-gray-400">
           {mode === "GOOGLE_NICKNAME"
             ? `${pendingGoogleUser?.email} seçildi. Şimdi profilinde görünecek nickname'i belirle.`
-            : "Paylaşım yapmak, beğenmek, yorumlamak veya sohbet etmek için giriş yap ya da kayıt ol."}
+            : "Hesabın site ve masaüstü uygulamasında ortaktır. Paylaşım yapmak, yorumlamak veya sohbet etmek için giriş yap ya da kayıt ol."}
         </p>
 
         {mode !== "GOOGLE_NICKNAME" && (

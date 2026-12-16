@@ -20,6 +20,30 @@ let pickerWindow;
 let pendingSourceSelection;
 let availableSources = new Map();
 let updatePromptOpen = false;
+let mainPageLoaded = false;
+let pendingAuthHandoff;
+let queuedAuthDeepLink;
+
+const hasSingleInstanceLock = app.requestSingleInstanceLock();
+if (!hasSingleInstanceLock) {
+  app.quit();
+} else {
+  app.on("second-instance", (_event, commandLine) => {
+    const deepLink = commandLine.find((argument) =>
+      argument.startsWith("versetone://")
+    );
+    if (deepLink) handleAuthDeepLink(deepLink);
+    if (mainWindow && !mainWindow.isDestroyed()) {
+      if (mainWindow.isMinimized()) mainWindow.restore();
+      mainWindow.show();
+      mainWindow.focus();
+    }
+  });
+  app.on("open-url", (event, url) => {
+    event.preventDefault();
+    handleAuthDeepLink(url);
+  });
+}
 
 app.setName("Versetone");
 app.setAppUserModelId("app.versetone.desktop");
@@ -76,6 +100,72 @@ function configureWebContents(contents, { allowGoogleLoginPopup = false } = {}) 
     event.preventDefault();
     openExternal(url);
   });
+}
+
+function deliverAuthHandoff(result) {
+  pendingAuthHandoff = result;
+  if (mainPageLoaded && mainWindow && !mainWindow.isDestroyed()) {
+    mainWindow.webContents.send("versetone:auth-handoff", result);
+    pendingAuthHandoff = null;
+  }
+}
+
+async function handleAuthDeepLink(rawUrl) {
+  if (!app.isReady()) {
+    queuedAuthDeepLink = rawUrl;
+    return;
+  }
+
+  let token;
+  try {
+    const url = new URL(rawUrl);
+    if (url.protocol !== "versetone:" || url.hostname !== "auth") return;
+    token = url.searchParams.get("token");
+  } catch {
+    return;
+  }
+  if (!token || !/^[A-Za-z0-9_-]{43}$/.test(token)) return;
+
+  try {
+    const response = await fetch(`${APP_URL}api/auth/handoff/redeem`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ token }),
+    });
+    const result = await response.json();
+    if (!response.ok || !result?.ok || !result.account?.profile) {
+      deliverAuthHandoff({
+        error: result?.error || "Uygulamaya giriş aktarılamadı. Tekrar deneyin.",
+      });
+      return;
+    }
+
+    const sessionCookie = response.headers
+      .get("set-cookie")
+      ?.match(/^satir_arasi_session=([^;]+)/)?.[1];
+    if (!sessionCookie) {
+      throw new Error("Giriş oturumu sunucudan alınamadı.");
+    }
+    await session.defaultSession.cookies.set({
+      url: APP_ORIGIN,
+      name: "satir_arasi_session",
+      value: sessionCookie,
+      httpOnly: true,
+      secure: true,
+      sameSite: "lax",
+      expirationDate: Date.now() / 1000 + 30 * 24 * 60 * 60,
+    });
+
+    deliverAuthHandoff({
+      email: result.account.email,
+      profile: result.account.profile,
+    });
+  } catch (error) {
+    console.error("Uygulama oturumu aktarılamadı.", error);
+    deliverAuthHandoff({
+      error: "Uygulama oturumu aktarılamadı. Bağlantını kontrol edip tekrar dene.",
+    });
+  }
 }
 
 function resolveSourceSelection(source) {
@@ -207,6 +297,16 @@ function createMainWindow() {
 
   configureWebContents(mainWindow.webContents, { allowGoogleLoginPopup: true });
   mainWindow.once("ready-to-show", () => mainWindow.show());
+  mainWindow.webContents.on("did-start-loading", () => {
+    mainPageLoaded = false;
+  });
+  mainWindow.webContents.on("did-finish-load", () => {
+    mainPageLoaded = true;
+    if (pendingAuthHandoff) {
+      mainWindow.webContents.send("versetone:auth-handoff", pendingAuthHandoff);
+      pendingAuthHandoff = null;
+    }
+  });
   mainWindow.webContents.on("did-fail-load", (_event, code, description, url, isMainFrame) => {
     if (
       !isMainFrame ||
@@ -287,9 +387,16 @@ function configureAutoUpdates() {
 }
 
 app.whenReady().then(() => {
+  if (!hasSingleInstanceLock) return;
+  app.setAsDefaultProtocolClient("versetone");
   configurePermissions();
   registerScreenPickerHandlers();
   createMainWindow();
+  const startupDeepLink =
+    process.argv.find((argument) => argument.startsWith("versetone://")) ||
+    queuedAuthDeepLink;
+  queuedAuthDeepLink = null;
+  if (startupDeepLink) handleAuthDeepLink(startupDeepLink);
   configureAutoUpdates();
 
   app.on("activate", () => {

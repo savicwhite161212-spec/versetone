@@ -1,6 +1,6 @@
 {
   "name": "versetone-desktop",
-  "version": "1.0.2",
+  "version": "1.0.3",
   "description": "Versetone desktop application",
   "private": true,
   "author": "Versetone",
@@ -22,6 +22,12 @@
     "appId": "app.versetone.desktop",
     "productName": "Versetone",
     "asar": true,
+    "protocols": [
+      {
+        "name": "Versetone desktop login",
+        "schemes": ["versetone"]
+      }
+    ],
     "directories": {
       "buildResources": "assets",
       "output": "dist"

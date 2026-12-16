@@ -134,6 +134,37 @@ export async function kvSetJsonIfAbsent(
   return result === "OK";
 }
 
+export async function kvSetJsonWithTtl(
+  key: string,
+  value: unknown,
+  ttlSeconds: number
+): Promise<void> {
+  if (!isRedisConfigured()) {
+    throw new Error("Redis yapılandırılmamış.");
+  }
+  const serialized = JSON.stringify(value);
+  if (REDIS_URL) {
+    await getRedisClient().set(key, serialized, "EX", ttlSeconds);
+    return;
+  }
+  await restCommand(["SET", key, serialized, "EX", ttlSeconds]);
+}
+
+export async function kvGetDeleteJson<T = unknown>(
+  key: string
+): Promise<T | null> {
+  if (!isRedisConfigured()) return null;
+  const raw = REDIS_URL
+    ? await getRedisClient().getdel(key)
+    : await restCommand<string | null>(["GETDEL", key]);
+  if (!raw) return null;
+  try {
+    return JSON.parse(raw) as T;
+  } catch {
+    return null;
+  }
+}
+
 export async function kvDelete(key: string): Promise<void> {
   if (!isRedisConfigured()) {
     throw new Error("Redis yapılandırılmamış.");

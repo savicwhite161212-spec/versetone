@@ -95,6 +95,7 @@ interface AppContextValue {
   markAllNotificationsRead: () => void;
   markNotificationRead: (id: string) => void;
   deleteNotification: (id: string) => void;
+  deleteReadNotifications: () => void;
 
   // Current User & Settings
   currentUser: UserProfile;
@@ -594,6 +595,16 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   const [showNicknameModal, setShowNicknameModal] = useState(false);
   const [searchQuery, setSearchQuery] = useState("");
   const [notifications, setNotifications] = useState<AppNotification[]>([]);
+  const [dismissedNotificationIds, setDismissedNotificationIds] = useState<
+    string[]
+  >([]);
+  const [notificationsReadyForUserId, setNotificationsReadyForUserId] =
+    useState<string | null>(null);
+  const pendingDesktopHandoffRef = useRef<{
+    email?: string;
+    profile?: UserProfile;
+    error?: string;
+  } | null>(null);
 
   const [currentUser, setCurrentUser] =
     useState<UserProfile>(DEFAULT_CURRENT_USER);
@@ -1853,6 +1864,111 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     }
   }, []);
 
+  useEffect(() => {
+    if (!isHydrated) return;
+    try {
+      const saved = localStorage.getItem(
+        `satir_arasi_notifications_${currentUser.id}`
+      );
+      const parsed = saved
+        ? (JSON.parse(saved) as {
+            notifications?: AppNotification[];
+            dismissedIds?: string[];
+          })
+        : null;
+      // Restore account-scoped notifications when the active account changes.
+      // eslint-disable-next-line react-hooks/set-state-in-effect
+      setNotifications(
+        Array.isArray(parsed?.notifications) ? parsed.notifications : []
+      );
+      setDismissedNotificationIds(
+        Array.isArray(parsed?.dismissedIds) ? parsed.dismissedIds : []
+      );
+    } catch (error) {
+      console.error("Bildirimler yüklenemedi.", error);
+      setNotifications([]);
+      setDismissedNotificationIds([]);
+    }
+    setNotificationsReadyForUserId(currentUser.id);
+  }, [isHydrated, currentUser.id]);
+
+  useEffect(() => {
+    if (
+      !isHydrated ||
+      notificationsReadyForUserId !== currentUser.id
+    ) {
+      return;
+    }
+    try {
+      localStorage.setItem(
+        `satir_arasi_notifications_${currentUser.id}`,
+        JSON.stringify({
+          notifications,
+          dismissedIds: dismissedNotificationIds,
+        })
+      );
+    } catch (error) {
+      console.error("Bildirimler kaydedilemedi.", error);
+    }
+  }, [
+    isHydrated,
+    currentUser.id,
+    notificationsReadyForUserId,
+    notifications,
+    dismissedNotificationIds,
+  ]);
+
+  useEffect(() => {
+    if (
+      !isHydrated ||
+      isGuest ||
+      notificationsReadyForUserId !== currentUser.id
+    ) {
+      return;
+    }
+    const incomingRequests = friendRequests.filter(
+      (request) =>
+        request.toUserId === currentUser.id && request.status === "PENDING"
+    );
+    if (incomingRequests.length === 0) return;
+    const receivedAtMs = Date.now();
+
+    // Turn shared incoming friend requests into account-local notifications.
+    // eslint-disable-next-line react-hooks/set-state-in-effect
+    setNotifications((previous) => {
+      const currentById = new Map(
+        previous.map((notification) => [notification.id, notification])
+      );
+      let addedNotification = false;
+      for (const request of incomingRequests) {
+        const id = `n_friend_${request.id}`;
+        if (dismissedNotificationIds.includes(id) || currentById.has(id)) continue;
+        const createdAtMs = request.createdAtMs || receivedAtMs;
+        currentById.set(id, {
+          id,
+          title: "Yeni arkadaşlık isteği",
+          body: `${request.fromNickname} sana arkadaşlık isteği gönderdi.`,
+          read: false,
+          createdAt: new Date(createdAtMs).toLocaleString("tr-TR"),
+          createdAtMs,
+          targetSection: "DISCOVER",
+        });
+        addedNotification = true;
+      }
+      if (!addedNotification) return previous;
+      return Array.from(currentById.values()).sort(
+        (a, b) => (b.createdAtMs || 0) - (a.createdAtMs || 0)
+      );
+    });
+  }, [
+    isHydrated,
+    isGuest,
+    notificationsReadyForUserId,
+    currentUser.id,
+    friendRequests,
+    dismissedNotificationIds,
+  ]);
+
   // Persist key user state ONLY after initial hydration
   useEffect(() => {
     if (!isHydrated) return;
@@ -2381,6 +2497,65 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     showToast("Çıkış yapıldı.");
   };
 
+  useEffect(() => {
+    const desktopApi = window.versetoneDesktop;
+    if (!desktopApi?.onAuthHandoff) return;
+
+    const applyHandoff = (result: {
+      email?: string;
+      profile?: UserProfile;
+      error?: string;
+    }) => {
+      if (!isHydrated) {
+        pendingDesktopHandoffRef.current = result;
+        return;
+      }
+      if (result.error) {
+        showToast(result.error);
+        return;
+      }
+      const email = result.email?.trim().toLowerCase();
+      const profile = result.profile;
+      if (!email || !profile?.id) {
+        showToast("Uygulama girişi doğrulanamadı. Tekrar deneyin.");
+        return;
+      }
+
+      const savedProfile = { ...profile, email };
+      const storedAccounts = getStoredAccounts();
+      const nextAccounts = [
+        ...storedAccounts.filter((account) => account.email !== email),
+        {
+          id: `acc_handoff_${profile.id}`,
+          email,
+          password: "",
+          profile: savedProfile,
+        },
+      ];
+      localStorage.setItem(
+        "satir_arasi_accounts_v1",
+        JSON.stringify(nextAccounts)
+      );
+      setRegisteredProfiles((previous) => mergeProfiles(previous, [savedProfile]));
+      setCurrentUser(savedProfile);
+      setCurrentEmail(email);
+      setIsGuest(false);
+      setHasEnteredNickname(true);
+      setShowNicknameModal(false);
+      setIsAdminVerified(false);
+      setActiveSection("FEED");
+      showToast(`Uygulamaya hoş geldin, ${savedProfile.nickname}!`);
+    };
+
+    const unsubscribe = desktopApi.onAuthHandoff(applyHandoff);
+    const pending = pendingDesktopHandoffRef.current;
+    if (isHydrated && pending) {
+      pendingDesktopHandoffRef.current = null;
+      applyHandoff(pending);
+    }
+    return unsubscribe;
+  }, [isHydrated]);
+
   const markAllNotificationsRead = () => {
     setNotifications((prev) => prev.map((n) => ({ ...n, read: true })));
   };
@@ -2393,6 +2568,19 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
 
   const deleteNotification = (id: string) => {
     setNotifications((prev) => prev.filter((n) => n.id !== id));
+    setDismissedNotificationIds((prev) =>
+      prev.includes(id) ? prev : [...prev, id].slice(-500)
+    );
+  };
+
+  const deleteReadNotifications = () => {
+    const readIds = notifications
+      .filter((notification) => notification.read)
+      .map((notification) => notification.id);
+    setNotifications((prev) => prev.filter((notification) => !notification.read));
+    setDismissedNotificationIds((prev) =>
+      Array.from(new Set([...prev, ...readIds])).slice(-500)
+    );
   };
 
   const updateCurrentUser = (patch: Partial<UserProfile>) => {
@@ -3466,18 +3654,6 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     lastLocalMutationAtRef.current = Date.now();
     syncVersionRef.current += 1;
     setFriendRequests((prev) => [req, ...prev.filter((r) => r.id !== req.id)]);
-    const target = users.find((u) => u.id === userId);
-    setNotifications((prev) => [
-      {
-        id: `n_fr_${Date.now()}`,
-        title: "Arkadaşlık İsteği Gönderildi",
-        body: `${target?.nickname || "Kullanıcı"} adlı kişiye arkadaşlık isteği gönderildi.`,
-        read: false,
-        createdAt: "Az önce",
-        targetSection: "DISCOVER",
-      },
-      ...prev,
-    ]);
     showToast("Arkadaşlık isteği gönderildi! Kabul edince arkadaş olacaksınız.");
   };
 
@@ -3629,24 +3805,13 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       showToast("Yakın arkadaş yapabilmek için önce arkadaş olmalısınız.");
       return;
     }
-    const target = users.find((u) => u.id === userId);
     const isClose = closeFriendIds.includes(userId);
     setCloseFriendIds((prev) =>
       isClose ? prev.filter((id) => id !== userId) : [...prev, userId]
     );
     if (!isClose) {
-      setNotifications((prev) => [
-        {
-          id: `n_cf_${Date.now()}`,
-          title: "Yakın Arkadaş Bildirimi",
-          body: `${target?.nickname || "Kullanıcı"} yakın arkadaşlarına eklendi (bildirim gönderildi).`,
-          read: false,
-          createdAt: "Az önce",
-        },
-        ...prev,
-      ]);
       showToast(
-        "Yakın arkadaş olarak seçildi! (İstek gerekmez, karşı tarafa bildirim düşer.)"
+        "Yakın arkadaş olarak seçildi."
       );
     } else {
       showToast("Yakın arkadaşlardan çıkarıldı.");
@@ -6491,6 +6656,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         markAllNotificationsRead,
         markNotificationRead,
         deleteNotification,
+        deleteReadNotifications,
         currentUser,
         users,
         updateCurrentUser,
