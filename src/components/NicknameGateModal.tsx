@@ -1,7 +1,7 @@
 "use client";
 
 import React, { useEffect, useState, useSyncExternalStore } from "react";
-import { Sparkles, ArrowRight, Eye, LogIn, UserPlus, X } from "lucide-react";
+import { Sparkles, ArrowRight, Eye, LogIn, UserPlus, X, Check } from "lucide-react";
 import { NICKNAME_PLACEHOLDERS } from "@/lib/constants";
 import { useApp } from "@/context/AppContext";
 
@@ -43,7 +43,7 @@ export function NicknameGateModal() {
     apiBaseUrl,
   } = useApp();
 
-  const [mode, setMode] = useState<"REGISTER" | "LOGIN" | "GOOGLE_NICKNAME">(
+  const [mode, setMode] = useState<"REGISTER" | "LOGIN" | "GOOGLE_NICKNAME" | "FORGOT" | "VERIFY">(
     "LOGIN"
   );
   const [email, setEmail] = useState("");
@@ -51,6 +51,9 @@ export function NicknameGateModal() {
   const [nickname, setNickname] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [isGoogleLoading, setIsGoogleLoading] = useState(false);
+  const [verificationCode, setVerificationCode] = useState("");
+  const [pendingVerificationEmail, setPendingVerificationEmail] = useState("");
+  const [verificationPurpose, setVerificationPurpose] = useState<"register" | "password-reset" | "two-factor">("register");
   const [placeholderIndex, setPlaceholderIndex] = useState(0);
   const isDesktopApp = useSyncExternalStore(
     subscribeToNoDesktopEvents,
@@ -81,6 +84,17 @@ export function NicknameGateModal() {
   }, [showNicknameModal]);
 
   if (!showNicknameModal) return null;
+
+  const passwordRules = [
+    { label: "En az 10 karakter", valid: password.length >= 10 },
+    { label: "Büyük ve küçük harf", valid: /[A-ZÇĞİÖŞÜ]/.test(password) && /[a-zçğıöşü]/.test(password) },
+    { label: "En az 1 rakam", valid: /\d/.test(password) },
+    { label: "En az 1 özel karakter", valid: /[^A-Za-z0-9çğıöşüÇĞİÖŞÜ\s]/.test(password) },
+  ];
+  const nicknameRules = [
+    { label: "3-20 karakter", valid: nickname.trim().length >= 3 && nickname.trim().length <= 20 },
+    { label: "Harf, rakam, nokta veya alt çizgi", valid: /^[A-Za-z0-9ğüşiöçĞÜŞİÖÇ._]+$/.test(nickname) },
+  ];
 
   const handleGoogleRedirectLogin = async () => {
     setError(null);
@@ -228,12 +242,121 @@ export function NicknameGateModal() {
     e.preventDefault();
     setError(null);
 
-    if (mode === "REGISTER") {
+    if (mode === "FORGOT") {
+      if (!email.includes("@")) {
+        setError("Geçerli bir e-posta adresi gir.");
+        return;
+      }
+      try {
+        const response = await fetch("/api/auth/forgot-password", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ email }),
+        });
+        const result = await response.json();
+        if (!response.ok) throw new Error(result.error || "Sıfırlama kodu gönderilemedi.");
+        setPendingVerificationEmail(email.trim().toLowerCase());
+        setVerificationPurpose("password-reset");
+        setVerificationCode("");
+        setMode("VERIFY");
+        setError(null);
+      } catch (reason) {
+        setError(reason instanceof Error ? reason.message : "Sıfırlama isteği başarısız.");
+      }
+    } else if (mode === "VERIFY") {
+      if (!/^\d{6}$/.test(verificationCode)) {
+        setError("6 haneli doğrulama kodunu gir.");
+        return;
+      }
+      const response = await fetch("/api/auth/verify-email", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          email: pendingVerificationEmail,
+          code: verificationCode,
+          purpose: verificationPurpose,
+          password: verificationPurpose === "password-reset" ? password : undefined,
+        }),
+      });
+      const result = await response.json();
+      if (!response.ok) {
+        setError(result.error || "Kod doğrulanamadı.");
+        return;
+      }
+      if (verificationPurpose === "two-factor" && result.account) {
+        try {
+          const stored = JSON.parse(localStorage.getItem("satir_arasi_accounts_v1") || "[]");
+          const accounts = Array.isArray(stored) ? stored : [];
+          const cleanEmail = pendingVerificationEmail;
+          localStorage.setItem(
+            "satir_arasi_accounts_v1",
+            JSON.stringify([
+              ...accounts.filter((account: { email?: string }) => account.email !== cleanEmail),
+              {
+                id: `acc_2fa_${result.account.profile.id}`,
+                email: cleanEmail,
+                password: "",
+                profile: result.account.profile,
+              },
+            ])
+          );
+        } catch {}
+        window.location.reload();
+        return;
+      }
+      if (verificationPurpose === "register" && result.account) {
+        try {
+          const stored = JSON.parse(localStorage.getItem("satir_arasi_accounts_v1") || "[]");
+          const accounts = Array.isArray(stored) ? stored : [];
+          const cleanEmail = pendingVerificationEmail;
+          localStorage.setItem(
+            "satir_arasi_accounts_v1",
+            JSON.stringify([
+              ...accounts.filter((account: { email?: string }) => account.email !== cleanEmail),
+              {
+                id: `acc_verified_${result.account.profile.id}`,
+                email: cleanEmail,
+                password,
+                profile: result.account.profile,
+              },
+            ])
+          );
+        } catch {}
+        window.location.reload();
+        return;
+      }
+      setPassword("");
+      setVerificationCode("");
+      setPendingVerificationEmail("");
+      setMode("LOGIN");
+      setError("Şifren değiştirildi. Yeni şifrenle giriş yap.");
+    } else if (mode === "REGISTER") {
+      if (!passwordRules.every((rule) => rule.valid)) {
+        setError("Şifren tüm güvenlik gereksinimlerini sağlamalı.");
+        return;
+      }
+      if (!nicknameRules.every((rule) => rule.valid)) {
+        setError("Nickname 3-20 karakter olmalı ve yalnızca harf, rakam, nokta veya alt çizgi içermeli.");
+        return;
+      }
       const res = await registerAccount(email, password, nickname);
-      if (!res.ok) setError(res.error || "Kayıt olunamadı.");
+      if (!res.ok) {
+        setError(res.error || "Kayıt olunamadı.");
+      } else {
+        setPendingVerificationEmail(email.trim().toLowerCase());
+        setVerificationPurpose("register");
+        setMode("VERIFY");
+      }
     } else if (mode === "LOGIN") {
       const res = await loginAccount(email, password);
-      if (!res.ok) setError(res.error || "Giriş yapılamadı.");
+      if (res.requiresTwoFactor) {
+        setPendingVerificationEmail(res.email || email.trim().toLowerCase());
+        setVerificationPurpose("two-factor");
+        setVerificationCode("");
+        setMode("VERIFY");
+      } else if (!res.ok) {
+        setError(res.error || "Giriş yapılamadı.");
+      }
     } else if (mode === "GOOGLE_NICKNAME" && pendingGoogleUser) {
       const res = await loginWithGoogle(
         pendingGoogleUser.email,
@@ -274,6 +397,10 @@ export function NicknameGateModal() {
             ? "Hesap Oluştur"
             : mode === "GOOGLE_NICKNAME"
             ? "Google Hesabın İçin Nickname Seç"
+            : mode === "FORGOT"
+            ? "Şifremi Unuttum"
+            : mode === "VERIFY"
+            ? "E-posta Doğrulama"
             : "Hesabına Giriş Yap"}
         </h1>
         <p className="mt-1.5 text-xs text-gray-400">
@@ -282,7 +409,7 @@ export function NicknameGateModal() {
             : "Hesabın site ve masaüstü uygulamasında ortaktır. Paylaşım yapmak, yorumlamak veya sohbet etmek için giriş yap ya da kayıt ol."}
         </p>
 
-        {mode !== "GOOGLE_NICKNAME" && (
+        {(mode === "LOGIN" || mode === "REGISTER") && (
           <div className="mt-5 grid grid-cols-2 gap-1.5 rounded-xl bg-[#0F1115] p-1 border border-white/10">
             <button
               type="button"
@@ -318,7 +445,7 @@ export function NicknameGateModal() {
         )}
 
         <form onSubmit={handleSubmit} className="mt-5 space-y-3.5">
-          {mode !== "GOOGLE_NICKNAME" && (
+          {(mode === "LOGIN" || mode === "REGISTER" || mode === "FORGOT") && (
             <>
               <div>
                 <label className="block text-[11px] text-gray-400 mb-1">
@@ -333,7 +460,7 @@ export function NicknameGateModal() {
                 />
               </div>
 
-              <div>
+              {mode !== "FORGOT" && <div>
                 <label className="block text-[11px] text-gray-400 mb-1">
                   Şifre
                 </label>
@@ -341,11 +468,51 @@ export function NicknameGateModal() {
                   type="password"
                   value={password}
                   onChange={(e) => setPassword(e.target.value)}
-                  placeholder="En az 4 karakter..."
+                  placeholder="Güçlü şifreni gir..."
                   className="w-full rounded-xl border border-white/15 bg-[#0F1115] px-4 py-3 text-sm text-white placeholder-gray-500 focus:border-indigo-500 focus:outline-none"
                 />
-              </div>
+              </div>}
             </>
+          )}
+
+          {mode === "REGISTER" && (
+            <div className="grid grid-cols-1 gap-1.5 rounded-xl border border-white/10 bg-[#0F1115] p-3">
+              {passwordRules.map((rule) => (
+                <div key={rule.label} className={`flex items-center gap-2 text-[11px] ${rule.valid ? "text-emerald-300" : "text-gray-500"}`}>
+                  {rule.valid ? <Check className="h-3.5 w-3.5" /> : <X className="h-3.5 w-3.5" />}
+                  <span>{rule.label}</span>
+                </div>
+              ))}
+            </div>
+          )}
+
+          {mode === "VERIFY" && (
+            <div className="space-y-3">
+              <div>
+                <label className="block text-[11px] text-gray-400 mb-1">
+                  E-postana gelen 6 haneli kod
+                </label>
+                <input
+                  type="text"
+                  inputMode="numeric"
+                  value={verificationCode}
+                  onChange={(e) => setVerificationCode(e.target.value.replace(/\D/g, "").slice(0, 6))}
+                  placeholder="123456"
+                  className="w-full rounded-xl border border-white/15 bg-[#0F1115] px-4 py-3 text-center text-lg tracking-[0.35em] text-white placeholder-gray-600 focus:border-indigo-500 focus:outline-none"
+                />
+              </div>
+              {verificationPurpose === "password-reset" && (
+                <div>
+                  <label className="block text-[11px] text-gray-400 mb-1">Yeni şifre</label>
+                  <input
+                    type="password"
+                    value={password}
+                    onChange={(e) => setPassword(e.target.value)}
+                    className="w-full rounded-xl border border-white/15 bg-[#0F1115] px-4 py-3 text-sm text-white focus:border-indigo-500 focus:outline-none"
+                  />
+                </div>
+              )}
+            </div>
           )}
 
           {(mode === "REGISTER" || mode === "GOOGLE_NICKNAME") && (
@@ -365,6 +532,16 @@ export function NicknameGateModal() {
                 <span>Dinamik öneri #{placeholderIndex + 1}</span>
                 <span>{nickname.length}/28</span>
               </div>
+              {mode === "REGISTER" && (
+                <div className="mt-2 space-y-1">
+                  {nicknameRules.map((rule) => (
+                    <div key={rule.label} className={`flex items-center gap-2 text-[10px] ${rule.valid ? "text-emerald-300" : "text-gray-500"}`}>
+                      {rule.valid ? <Check className="h-3 w-3" /> : <X className="h-3 w-3" />}
+                      <span>{rule.label}</span>
+                    </div>
+                  ))}
+                </div>
+              )}
             </div>
           )}
 
@@ -379,7 +556,13 @@ export function NicknameGateModal() {
             className="flex w-full items-center justify-center gap-2 rounded-xl bg-indigo-600 px-4 py-3 text-sm font-medium text-white transition hover:bg-indigo-500"
           >
             <span>
-              {mode === "REGISTER"
+              {mode === "FORGOT"
+                ? "Sıfırlama Kodu Gönder"
+                : mode === "VERIFY"
+                ? verificationPurpose === "password-reset"
+                  ? "Şifreyi Değiştir"
+                  : "Hesabı Doğrula"
+                : mode === "REGISTER"
                 ? "Kayıt Ol ve İçeri Gir"
                 : mode === "GOOGLE_NICKNAME"
                 ? "Nickname ile Tamamla"
@@ -389,7 +572,34 @@ export function NicknameGateModal() {
           </button>
         </form>
 
-        {mode !== "GOOGLE_NICKNAME" && (
+        {mode === "VERIFY" && (
+          <button
+            type="button"
+            onClick={() => {
+              setMode("LOGIN");
+              setVerificationCode("");
+              setError(null);
+            }}
+            className="mt-3 w-full text-center text-xs text-gray-400 hover:text-white"
+          >
+            Giriş ekranına dön
+          </button>
+        )}
+
+        {mode === "LOGIN" && (
+          <button
+            type="button"
+            onClick={() => {
+              setMode("FORGOT");
+              setError(null);
+            }}
+            className="mt-3 w-full text-center text-xs text-indigo-300 hover:text-indigo-200"
+          >
+            Şifremi unuttum
+          </button>
+        )}
+
+        {mode !== "GOOGLE_NICKNAME" && mode !== "VERIFY" && mode !== "FORGOT" && (
           <div className="mt-4 space-y-2">
             <button
               type="button"

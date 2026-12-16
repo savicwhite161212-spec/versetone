@@ -22,6 +22,9 @@ if (!isScreenPicker) {
     }
   });
   Object.assign(desktopApi, {
+    minimizeWindow: () => ipcRenderer.invoke("versetone:minimize-window"),
+    maximizeWindow: () => ipcRenderer.invoke("versetone:maximize-window"),
+    closeWindow: () => ipcRenderer.invoke("versetone:close-window"),
     onAuthHandoff: (callback) => {
       authHandoffListener = callback;
       if (pendingAuthHandoff) {
@@ -51,6 +54,8 @@ if (isScreenPicker) {
     getDisplaySources: () => ipcRenderer.invoke("versetone:display-sources"),
     selectDisplaySource: (sourceId) =>
       ipcRenderer.invoke("versetone:select-display-source", sourceId),
+    cancelDisplaySource: () =>
+      ipcRenderer.invoke("versetone:cancel-display-source"),
   });
 }
 

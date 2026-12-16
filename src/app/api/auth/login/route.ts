@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
-import { isRedisConfigured, kvGetJson } from "@/lib/kvStore";
+import { isRedisConfigured, kvGetJson, kvSetJsonWithTtl } from "@/lib/kvStore";
+import { sendVerificationEmail } from "@/lib/email";
 import {
   attachSessionCookie,
   checkRateLimit,
@@ -27,6 +28,8 @@ export async function POST(req: Request) {
       email: string;
       password: string;
       profile: { id?: string };
+      twoFactorEnabled?: boolean;
+      emailVerified?: boolean;
     }>(`accounts:${cleanEmail}`);
 
     if (!account || account.password !== password) {
@@ -34,6 +37,27 @@ export async function POST(req: Request) {
         { ok: false, error: "E-posta veya şifre hatalı." },
         { status: 401 }
       );
+    }
+
+    if (account.twoFactorEnabled) {
+      const code = String(Math.floor(100000 + Math.random() * 900000));
+      await kvSetJsonWithTtl(
+        `emailVerification:${cleanEmail}:two-factor`,
+        code,
+        600
+      );
+      const sent = await sendVerificationEmail(cleanEmail, code);
+      if (!sent) {
+        return NextResponse.json(
+          { ok: false, error: "İki adımlı doğrulama kodu e-postaya gönderilemedi." },
+          { status: 503 }
+        );
+      }
+      return NextResponse.json({
+        ok: false,
+        requiresTwoFactor: true,
+        email: cleanEmail,
+      });
     }
 
     const res = NextResponse.json({ ok: true, account });

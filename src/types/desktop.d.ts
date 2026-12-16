@@ -10,6 +10,9 @@ interface VersetoneDesktopApi {
   isDesktopApp: boolean;
   platform: string;
   version: string;
+  minimizeWindow: () => Promise<void>;
+  maximizeWindow: () => Promise<boolean>;
+  closeWindow: () => Promise<void>;
   checkForUpdates: () => Promise<boolean>;
   onAuthHandoff: (
     callback: (result: DesktopAuthHandoff) => void
@@ -25,6 +28,14 @@ interface VersetoneDesktopApi {
     }) => void
   ) => () => void;
   installUpdate: () => Promise<boolean>;
+  getDisplaySources: () => Promise<Array<{
+    id: string;
+    name: string;
+    thumbnail: string;
+    type: string;
+  }>>;
+  selectDisplaySource: (sourceId: string) => Promise<boolean>;
+  cancelDisplaySource: () => Promise<boolean>;
 }
 
 declare global {

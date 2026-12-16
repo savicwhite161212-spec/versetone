@@ -29,10 +29,17 @@ import {
   Trophy,
   MonitorDown,
   Trash2,
+  Minus,
+  Square,
 } from "lucide-react";
 import { useApp } from "@/context/AppContext";
 import { ActiveSection } from "@/types/persona";
 import { DesktopUpdateButton } from "./DesktopUpdateButton";
+
+const subscribeToDesktop = () => () => {};
+const getIsDesktopApp = () =>
+  typeof window !== "undefined" &&
+  Boolean(window.versetoneDesktop?.isDesktopApp);
 
 export function HamburgerDrawer() {
   const {
@@ -67,6 +74,11 @@ export function HamburgerDrawer() {
 
   const [showTicketModal, setShowTicketModal] = React.useState(false);
   const [showNotifs, setShowNotifs] = React.useState(false);
+  const isDesktopApp = React.useSyncExternalStore(
+    subscribeToDesktop,
+    getIsDesktopApp,
+    () => false
+  );
   const [ticketCategory, setTicketCategory] = React.useState<
     "GENERAL" | "JOURNAL_RESET"
   >("GENERAL");
@@ -193,11 +205,15 @@ export function HamburgerDrawer() {
   return (
     <>
       {/* Sol Üst 3 Çizgi (Hamburger) & Hızlı Paylaşım Barı */}
-      <header className="fixed top-0 left-0 right-0 z-40 flex items-center justify-between px-4 py-3 pointer-events-none">
+      <header
+        className="fixed top-0 left-0 right-0 z-40 flex items-center justify-between px-4 py-3 pointer-events-none"
+        style={isDesktopApp ? ({ WebkitAppRegion: "drag" } as React.CSSProperties) : undefined}
+      >
         <button
           onClick={() => setDrawerOpen(true)}
           aria-label="Menüyü Aç"
           className="pointer-events-auto flex h-11 w-11 items-center justify-center rounded-xl border border-white/10 bg-[#151821]/85 text-white shadow-lg backdrop-blur-md transition hover:bg-[#1E2330]"
+          style={{ WebkitAppRegion: "no-drag" } as React.CSSProperties}
         >
           <Menu className="h-5 w-5" />
         </button>
@@ -262,6 +278,40 @@ export function HamburgerDrawer() {
             </>
           )}
         </div>
+        {isDesktopApp && (
+          <div
+            className="pointer-events-auto fixed right-2 top-2 flex items-center gap-1"
+            style={{ WebkitAppRegion: "no-drag" } as React.CSSProperties}
+          >
+            <button
+              type="button"
+              title="Küçült"
+              aria-label="Pencereyi küçült"
+              onClick={() => window.versetoneDesktop?.minimizeWindow()}
+              className="flex h-8 w-8 items-center justify-center rounded-lg text-gray-400 transition hover:bg-white/10 hover:text-white"
+            >
+              <Minus className="h-4 w-4" />
+            </button>
+            <button
+              type="button"
+              title="Büyüt / küçült"
+              aria-label="Pencereyi büyüt veya küçült"
+              onClick={() => window.versetoneDesktop?.maximizeWindow()}
+              className="flex h-8 w-8 items-center justify-center rounded-lg text-gray-400 transition hover:bg-white/10 hover:text-white"
+            >
+              <Square className="h-3.5 w-3.5" />
+            </button>
+            <button
+              type="button"
+              title="Kapat"
+              aria-label="Uygulamayı kapat"
+              onClick={() => window.versetoneDesktop?.closeWindow()}
+              className="flex h-8 w-8 items-center justify-center rounded-lg text-gray-400 transition hover:bg-rose-500/20 hover:text-rose-300"
+            >
+              <X className="h-4 w-4" />
+            </button>
+          </div>
+        )}
       </header>
 
       {/* Çekmece Backdrop */}

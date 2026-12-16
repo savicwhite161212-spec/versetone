@@ -1,3 +1,8 @@
+const cancelButton = document.getElementById("cancel");
+cancelButton?.addEventListener("click", () => {
+  void window.versetoneDesktop.cancelDisplaySource();
+});
+
 async function showSources() {
   const status = document.getElementById("status");
   const container = document.getElementById("sources");

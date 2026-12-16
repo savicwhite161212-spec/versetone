@@ -73,10 +73,28 @@
         padding: 18px 0;
         color: #a1a1aa;
       }
+      #topbar {
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+        margin-bottom: 14px;
+        -webkit-app-region: drag;
+      }
+      #cancel {
+        width: 34px;
+        height: 34px;
+        padding: 0;
+        text-align: center;
+        border-radius: 8px;
+        -webkit-app-region: no-drag;
+      }
     </style>
   </head>
   <body>
-    <h1>Paylaşmak istediğin ekranı seç</h1>
+    <div id="topbar">
+      <h1>Paylaşmak istediğin ekranı seç</h1>
+      <button id="cancel" type="button" aria-label="Pencereyi kapat">×</button>
+    </div>
     <p>Yalnızca seçtiğin ekran veya pencere görüşmedeki kişilerle paylaşılır.</p>
     <div id="status">Ekranlar yükleniyor…</div>
     <div id="sources"></div>

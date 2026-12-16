@@ -230,6 +230,19 @@ export function SettingsView() {
       : ""
   );
   const [showLockChangeForm, setShowLockChangeForm] = useState(false);
+  const [currentAccountPassword, setCurrentAccountPassword] = useState("");
+  const [newAccountPassword, setNewAccountPassword] = useState("");
+  const [twoFactorEnabled, setTwoFactorEnabled] = useState(false);
+
+  React.useEffect(() => {
+    if (isGuest) return;
+    void fetch("/api/auth/two-factor")
+      .then((response) => response.json())
+      .then((result) => {
+        if (result.ok) setTwoFactorEnabled(Boolean(result.enabled));
+      })
+      .catch(() => {});
+  }, [isGuest]);
 
   const handleFileUpload = (
     e: React.ChangeEvent<HTMLInputElement>,
@@ -1088,6 +1101,93 @@ export function SettingsView() {
       {/* 5. Günlük & Düşüncelerim Kilidi + Gizlilik Tercihleri */}
       {tab === "SECURITY" && (
         <div className="space-y-6">
+          {!isGuest && (
+            <>
+              <form
+                onSubmit={async (event) => {
+                  event.preventDefault();
+                  setSecError(null);
+                  try {
+                    const response = await fetch("/api/auth/change-password", {
+                      method: "POST",
+                      headers: { "Content-Type": "application/json" },
+                      body: JSON.stringify({
+                        currentPassword: currentAccountPassword,
+                        newPassword: newAccountPassword,
+                      }),
+                    });
+                    const result = await response.json();
+                    if (!response.ok) throw new Error(result.error || "Şifre değiştirilemedi.");
+                    setCurrentAccountPassword("");
+                    setNewAccountPassword("");
+                    showToast("Hesap şifren değiştirildi.");
+                  } catch (reason) {
+                    setSecError(reason instanceof Error ? reason.message : "Şifre değiştirilemedi.");
+                  }
+                }}
+                className="rounded-2xl border border-white/10 bg-[#151821]/90 p-6 space-y-4"
+              >
+                <div>
+                  <h2 className="text-sm font-semibold text-white">Hesap Şifresi</h2>
+                  <p className="mt-1 text-xs text-gray-400">
+                    Site ve masaüstü uygulamasına giriş için kullanılan şifreyi değiştir.
+                  </p>
+                </div>
+                <input
+                  type="password"
+                  value={currentAccountPassword}
+                  onChange={(event) => setCurrentAccountPassword(event.target.value)}
+                  placeholder="Mevcut hesap şifresi"
+                  className="w-full rounded-xl border border-white/10 bg-[#0F1115] px-4 py-2.5 text-sm text-white"
+                />
+                <input
+                  type="password"
+                  value={newAccountPassword}
+                  onChange={(event) => setNewAccountPassword(event.target.value)}
+                  placeholder="Yeni güçlü şifre"
+                  className="w-full rounded-xl border border-white/10 bg-[#0F1115] px-4 py-2.5 text-sm text-white"
+                />
+                <button
+                  type="submit"
+                  className="rounded-xl bg-indigo-600 px-4 py-2.5 text-xs font-semibold text-white hover:bg-indigo-500"
+                >
+                  Şifremi Değiştir
+                </button>
+              </form>
+
+              <div className="rounded-2xl border border-white/10 bg-[#151821]/90 p-6">
+                <label className="flex items-center justify-between gap-3">
+                  <div>
+                    <div className="text-sm font-semibold text-white">İki Adımlı Doğrulama</div>
+                    <div className="mt-1 text-xs text-gray-400">
+                      Girişte e-posta adresine 6 haneli kod gönderilir.
+                    </div>
+                  </div>
+                  <input
+                    type="checkbox"
+                    checked={twoFactorEnabled}
+                    onChange={async (event) => {
+                      const enabled = event.target.checked;
+                      const response = await fetch("/api/auth/two-factor", {
+                        method: "POST",
+                        headers: { "Content-Type": "application/json" },
+                        body: JSON.stringify({ enabled }),
+                      });
+                      const result = await response.json();
+                      if (response.ok) {
+                        setTwoFactorEnabled(Boolean(result.enabled));
+                        showToast(enabled ? "İki adımlı doğrulama açıldı." : "İki adımlı doğrulama kapatıldı.");
+                      } else {
+                        showToast(result.error || "Ayar değiştirilemedi.");
+                      }
+                    }}
+                    className="h-5 w-5 accent-indigo-500"
+                  />
+                </label>
+              </div>
+            </>
+          )}
+
           <div className="rounded-2xl border border-white/10 bg-[#151821]/90 p-6 space-y-4">
             <h2 className="text-sm font-semibold text-white">
               Gizlilik & Ses Tercihleri

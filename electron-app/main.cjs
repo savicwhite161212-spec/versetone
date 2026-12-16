@@ -201,6 +201,8 @@ async function chooseDisplaySource() {
       modal: Boolean(mainWindow),
       show: false,
       title: "Ekran paylaş",
+      frame: false,
+      titleBarStyle: "hidden",
       autoHideMenuBar: true,
       backgroundColor: "#0f1115",
       webPreferences: {
@@ -254,6 +256,16 @@ function registerScreenPickerHandlers() {
     resolveSourceSelection(source);
     return true;
   });
+  ipcMain.handle("versetone:cancel-display-source", (event) => {
+    if (!pickerWindow || event.sender !== pickerWindow.webContents) return false;
+    if (pendingSourceSelection) {
+      const cancel = pendingSourceSelection;
+      pendingSourceSelection = null;
+      cancel(null);
+    }
+    if (pickerWindow && !pickerWindow.isDestroyed()) pickerWindow.close();
+    return true;
+  });
 
   session.defaultSession.setDisplayMediaRequestHandler(
     async (request, callback) => {
@@ -293,6 +305,8 @@ function createMainWindow() {
     show: false,
     title: "Versetone",
     icon: APP_ICON,
+    frame: false,
+    titleBarStyle: "hidden",
     autoHideMenuBar: true,
     backgroundColor: "#0f1115",
     webPreferences: {
@@ -456,6 +470,23 @@ function configureAutoUpdates() {
 app.whenReady().then(() => {
   if (!hasSingleInstanceLock) return;
   app.setAsDefaultProtocolClient("versetone");
+  ipcMain.handle("versetone:minimize-window", (event) => {
+    if (event.sender !== mainWindow?.webContents) return;
+    mainWindow.minimize();
+  });
+  ipcMain.handle("versetone:maximize-window", (event) => {
+    if (event.sender !== mainWindow?.webContents) return false;
+    if (mainWindow.isMaximized()) {
+      mainWindow.unmaximize();
+      return false;
+    }
+    mainWindow.maximize();
+    return true;
+  });
+  ipcMain.handle("versetone:close-window", (event) => {
+    if (event.sender !== mainWindow?.webContents) return;
+    mainWindow.close();
+  });
   configurePermissions();
   registerScreenPickerHandlers();
   registerUpdateHandlers();

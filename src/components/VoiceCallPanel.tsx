@@ -2012,14 +2012,15 @@ export function VoiceCallPanel() {
         },
         audio: shareSystemAudio
           ? ({
-              restrictOwnAudio: true,
-              suppressLocalAudioPlayback: false,
               echoCancellation: true,
               noiseSuppression: false,
               autoGainControl: false,
             } as MediaTrackConstraints)
           : false,
-        selfBrowserSurface: "exclude",
+        preferCurrentTab: false,
+        selfBrowserSurface: "include",
+        surfaceSwitching: "include",
+        systemAudio: "include",
       } as DisplayMediaStreamOptions);
       screenStreamRef.current = displayStream;
       const videoTrack = displayStream.getVideoTracks()[0];

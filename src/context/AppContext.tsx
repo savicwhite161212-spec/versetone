@@ -76,7 +76,7 @@ interface AppContextValue {
   loginAccount: (
     email: string,
     password: string
-  ) => Promise<{ ok: boolean; error?: string }>;
+  ) => Promise<{ ok: boolean; error?: string; requiresTwoFactor?: boolean; email?: string }>;
   loginWithGoogle: (
     email: string,
     nickname: string,
@@ -2259,11 +2259,30 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     if (!cleanEmail || !cleanEmail.includes("@")) {
       return { ok: false, error: "Geçerli bir e-posta adresi gir." };
     }
-    if (password.length < 4) {
-      return { ok: false, error: "Şifre en az 4 karakter olmalı." };
+    if (
+      password.length < 10 ||
+      !/[A-ZÇĞİÖŞÜ]/.test(password) ||
+      !/[a-zçğıöşü]/.test(password) ||
+      !/\d/.test(password) ||
+      !/[^A-Za-z0-9çğıöşüÇĞİÖŞÜ\s]/.test(password)
+    ) {
+      return {
+        ok: false,
+        error: "Şifre en az 10 karakter; büyük/küçük harf, rakam ve özel karakter içermeli.",
+      };
     }
     if (!cleanNick) {
       return { ok: false, error: "Görünecek bir nickname belirlemelisin." };
+    }
+    if (
+      cleanNick.length < 3 ||
+      cleanNick.length > 20 ||
+      !/^[A-Za-z0-9ğüşiöçĞÜŞİÖÇ._]+$/.test(cleanNick)
+    ) {
+      return {
+        ok: false,
+        error: "Nickname 3-20 karakter olmalı ve yalnızca harf, rakam, nokta veya alt çizgi içermeli.",
+      };
     }
 
     const accounts = getStoredAccounts();
@@ -2305,13 +2324,16 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       return { ok: false, error: "Sunucuya bağlanılamadı. Daha sonra tekrar dene." };
     }
     const result = (await response.json().catch(() => null)) as
-      | { ok?: boolean; error?: string; account?: { profile?: UserProfile } }
+      | { ok?: boolean; error?: string; requiresVerification?: boolean; account?: { profile?: UserProfile } }
       | null;
     if (!response.ok || !result?.ok) {
       return {
         ok: false,
         error: result?.error || "Hesap oluşturulamadı. Sunucu durumunu kontrol et.",
       };
+    }
+    if (result.requiresVerification) {
+      return { ok: true };
     }
 
     const savedProfile = result.account?.profile || newProfile;
@@ -2342,7 +2364,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   const loginAccount = async (
     email: string,
     password: string
-  ): Promise<{ ok: boolean; error?: string }> => {
+  ): Promise<{ ok: boolean; error?: string; requiresTwoFactor?: boolean; email?: string }> => {
     const cleanEmail = email.trim().toLowerCase();
     try {
       const response = await fetch("/api/auth/login", {
@@ -2354,10 +2376,19 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         | {
             ok?: boolean;
             error?: string;
+            requiresTwoFactor?: boolean;
+            email?: string;
             account?: { email: string; password: string; profile: UserProfile };
           }
         | null;
       if (!response.ok || !result?.ok || !result.account?.profile) {
+        if (result?.requiresTwoFactor) {
+          return {
+            ok: false,
+            requiresTwoFactor: true,
+            email: result.email,
+          };
+        }
         return {
           ok: false,
           error: result?.error || "E-posta veya şifre hatalı.",

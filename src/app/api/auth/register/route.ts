@@ -4,15 +4,16 @@ import {
   kvGetJson,
   kvSetJson,
   kvSetJsonIfAbsent,
+  kvSetJsonWithTtl,
   kvDeleteJsonIfValue,
   mergeById,
 } from "@/lib/kvStore";
 import { normalizeNickname } from "@/lib/nickname";
 import {
-  attachSessionCookie,
   checkRateLimit,
   rateLimitResponse,
 } from "@/lib/security";
+import { sendVerificationEmail } from "@/lib/email";
 
 export async function POST(req: Request) {
   const rl = checkRateLimit(req, "auth_register", 20);
@@ -85,6 +86,8 @@ export async function POST(req: Request) {
       id: `acc_${Date.now()}`,
       email: cleanEmail,
       password: password || "",
+      emailVerified: false,
+      twoFactorEnabled: false,
       profile: { ...profile, nickname: cleanNickname },
     };
     const accountReserved = await kvSetJsonIfAbsent(
@@ -113,9 +116,27 @@ export async function POST(req: Request) {
       throw error;
     }
 
-    const res = NextResponse.json({ ok: true, account, existing: false });
-    return attachSessionCookie(res, {
-      userId: profile.id,
+    const code = String(Math.floor(100000 + Math.random() * 900000));
+    await kvSetJsonWithTtl(`emailVerification:${cleanEmail}:register`, code, 600);
+    const mailSent = await sendVerificationEmail(cleanEmail, code);
+    if (!mailSent) {
+      await kvDeleteJsonIfValue(`accounts:${cleanEmail}`, account);
+      await kvDeleteJsonIfValue(nicknameKey, profile.id);
+      await kvSetJson(
+        "shared:registeredProfiles",
+        profiles
+      );
+      return NextResponse.json(
+        {
+          ok: false,
+          error: "Hesap oluşturuldu ama doğrulama e-postası gönderilemedi. E-posta sağlayıcısını yapılandır.",
+        },
+        { status: 503 }
+      );
+    }
+    return NextResponse.json({
+      ok: true,
+      requiresVerification: true,
       email: cleanEmail,
     });
   } catch {
