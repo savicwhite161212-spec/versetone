@@ -605,6 +605,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     profile?: UserProfile;
     error?: string;
   } | null>(null);
+  const desktopReturnHandledRef = useRef(false);
 
   const [currentUser, setCurrentUser] =
     useState<UserProfile>(DEFAULT_CURRENT_USER);
@@ -2555,6 +2556,65 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     }
     return unsubscribe;
   }, [isHydrated]);
+
+  useEffect(() => {
+    if (!isHydrated || typeof window === "undefined") return;
+    const url = new URL(window.location.href);
+    if (url.searchParams.get("desktopReturn") !== "1") return;
+
+    const clearReturnFlag = () => {
+      url.searchParams.delete("desktopReturn");
+      window.history.replaceState(
+        null,
+        "",
+        `${url.pathname}${url.search}${url.hash}`
+      );
+    };
+
+    if (isGuest || !currentEmail) {
+      // Open the existing site login/register dialog for the desktop handoff.
+      // eslint-disable-next-line react-hooks/set-state-in-effect
+      setShowNicknameModal(true);
+      return;
+    }
+    if (desktopReturnHandledRef.current) return;
+
+    desktopReturnHandledRef.current = true;
+    if (
+      !window.confirm(
+        "Giriş tamamlandı. Bu hesabı Versetone masaüstü uygulamasına aktarmak istiyor musun?"
+      )
+    ) {
+      clearReturnFlag();
+      return;
+    }
+
+    void (async () => {
+      try {
+        const response = await fetch("/api/auth/handoff", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+        });
+        const result = (await response.json()) as {
+          ok?: boolean;
+          deepLink?: string;
+          error?: string;
+        };
+        if (!response.ok || !result.ok || !result.deepLink) {
+          throw new Error(result.error || "Uygulamaya giriş aktarılamadı.");
+        }
+        window.location.assign(result.deepLink);
+      } catch (error) {
+        console.error("Masaüstü uygulamasına giriş aktarılamadı.", error);
+        showToast(
+          error instanceof Error
+            ? error.message
+            : "Uygulamaya giriş aktarılamadı. Tekrar deneyin."
+        );
+        clearReturnFlag();
+      }
+    })();
+  }, [isHydrated, isGuest, currentEmail]);
 
   const markAllNotificationsRead = () => {
     setNotifications((prev) => prev.map((n) => ({ ...n, read: true })));

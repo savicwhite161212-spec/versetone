@@ -17,6 +17,7 @@ import {
   Plus,
   LogOut,
   Bell,
+  Check,
   ShieldCheck,
   ListMusic,
   LifeBuoy,
@@ -27,13 +28,10 @@ import {
   Users,
   Trophy,
   MonitorDown,
+  Trash2,
 } from "lucide-react";
 import { useApp } from "@/context/AppContext";
 import { ActiveSection } from "@/types/persona";
-
-const subscribeToNoDesktopEvents = () => () => {};
-const getIsDesktopApp = () =>
-  Boolean(window.versetoneDesktop?.isDesktopApp);
 
 export function HamburgerDrawer() {
   const {
@@ -52,6 +50,10 @@ export function HamburgerDrawer() {
     setShowNicknameModal,
     logout,
     notifications,
+    markAllNotificationsRead,
+    markNotificationRead,
+    deleteNotification,
+    deleteReadNotifications,
     isAdmin,
     supportTickets,
     createSupportTicket,
@@ -63,13 +65,7 @@ export function HamburgerDrawer() {
   } = useApp();
 
   const [showTicketModal, setShowTicketModal] = React.useState(false);
-  const [handoffBusy, setHandoffBusy] = React.useState(false);
-  const [handoffError, setHandoffError] = React.useState<string | null>(null);
-  const isDesktopApp = React.useSyncExternalStore(
-    subscribeToNoDesktopEvents,
-    getIsDesktopApp,
-    () => false
-  );
+  const [showNotifs, setShowNotifs] = React.useState(false);
   const [ticketCategory, setTicketCategory] = React.useState<
     "GENERAL" | "JOURNAL_RESET"
   >("GENERAL");
@@ -170,12 +166,6 @@ export function HamburgerDrawer() {
           label: "Ayarlar & Arşiv",
           icon: <Settings className="h-4 w-4 text-gray-400" />,
         },
-        {
-          id: "NOTIFICATIONS",
-          label: "Bildirimler",
-          icon: <Bell className="h-4 w-4 text-amber-300" />,
-          badge: unreadNotifs > 0 ? unreadNotifs : undefined,
-        },
         ...(isAdmin
           ? [
               {
@@ -231,8 +221,8 @@ export function HamburgerDrawer() {
             <button
               type="button"
               onClick={() => {
-                setActiveSection("NOTIFICATIONS");
-                setDrawerOpen(false);
+                setDrawerOpen(true);
+                setShowNotifs(true);
               }}
               title="Bildirimler"
               aria-label="Bildirimler"
@@ -331,8 +321,8 @@ export function HamburgerDrawer() {
               {group.items.map((item) => {
                 const isActive = activeSection === item.id;
                 return (
+                  <React.Fragment key={item.id}>
                   <button
-                    key={item.id}
                     onClick={() => handleSelect(item.id)}
                     className={`flex w-full items-center justify-between rounded-lg px-2.5 py-1.5 text-xs transition ${
                       isActive
@@ -361,6 +351,17 @@ export function HamburgerDrawer() {
                       )}
                     </div>
                   </button>
+                  {group.title === "Sistem" && item.id === "SETTINGS" && (
+                    <Link
+                      href="/uygulama"
+                      onClick={() => setDrawerOpen(false)}
+                      className="flex w-full items-center gap-2.5 rounded-lg px-2.5 py-1.5 text-xs text-gray-300 transition hover:bg-white/5 hover:text-white"
+                    >
+                      <MonitorDown className="h-4 w-4 text-indigo-300" />
+                      <span>Windows uygulamasını indir</span>
+                    </Link>
+                  )}
+                  </React.Fragment>
                 );
               })}
             </div>
@@ -368,59 +369,105 @@ export function HamburgerDrawer() {
         </nav>
 
         <div className="mt-2 space-y-1.5 shrink-0 border-t border-white/10 pt-2.5">
-          <Link
-            href="/uygulama"
-            className="flex w-full items-center justify-center gap-2 rounded-xl border border-indigo-400/25 bg-indigo-400/10 py-2 text-xs font-medium text-indigo-200 transition hover:bg-indigo-400/20"
+          <button
+            type="button"
+            onClick={() => setShowNotifs((value) => !value)}
+            aria-expanded={showNotifs}
+            className="flex w-full items-center justify-between rounded-xl border border-white/10 bg-white/5 px-3.5 py-2 text-xs text-gray-200 hover:bg-white/10"
           >
-            <MonitorDown className="h-3.5 w-3.5" />
-            <span>Windows uygulamasını indir</span>
-          </Link>
-
-          {!isGuest && currentEmail && !isDesktopApp && (
-            <div className="space-y-1">
-              <button
-                type="button"
-                disabled={handoffBusy}
-                onClick={async () => {
-                  setHandoffBusy(true);
-                  setHandoffError(null);
-                  try {
-                    const response = await fetch("/api/auth/handoff", {
-                      method: "POST",
-                      headers: { "Content-Type": "application/json" },
-                    });
-                    const result = (await response.json()) as {
-                      ok?: boolean;
-                      deepLink?: string;
-                      error?: string;
-                    };
-                    if (!response.ok || !result.ok || !result.deepLink) {
-                      throw new Error(result.error || "Uygulamaya giriş aktarılamadı.");
-                    }
-                    window.location.assign(result.deepLink);
-                  } catch (error) {
-                    setHandoffError(
-                      error instanceof Error
-                        ? error.message
-                        : "Uygulamaya giriş aktarılamadı."
-                    );
-                  } finally {
-                    setHandoffBusy(false);
-                  }
-                }}
-                className="flex w-full items-center justify-center gap-2 rounded-xl border border-emerald-400/25 bg-emerald-400/10 py-2 text-xs font-medium text-emerald-200 transition hover:bg-emerald-400/20 disabled:cursor-wait disabled:opacity-60"
-              >
-                <Monitor className="h-3.5 w-3.5" />
-                <span>
-                  {handoffBusy
-                    ? "Giriş aktarılıyor..."
-                    : "Masaüstü uygulamasında aç"}
+            <span className="flex items-center gap-2">
+              <Bell className="h-3.5 w-3.5 text-amber-300" />
+              Bildirimler
+            </span>
+            <span className="flex items-center gap-2">
+              {unreadNotifs > 0 && (
+                <span className="rounded-full bg-rose-500 px-1.5 py-0.5 text-[10px] font-bold text-white">
+                  {unreadNotifs}
                 </span>
-              </button>
-              {handoffError && (
-                <p role="alert" className="px-1 text-[10px] text-rose-300">
-                  {handoffError}
-                </p>
+              )}
+              <span aria-hidden="true">{showNotifs ? "−" : "+"}</span>
+            </span>
+          </button>
+
+          {showNotifs && (
+            <div className="max-h-56 space-y-1.5 overflow-y-auto rounded-xl border border-white/10 bg-[#0F1115] p-2">
+              {notifications.length > 0 && (
+                <div className="grid grid-cols-2 gap-1">
+                  <button
+                    type="button"
+                    disabled={unreadNotifs === 0}
+                    onClick={markAllNotificationsRead}
+                    className="rounded-lg bg-white/5 px-2 py-1.5 text-[10px] font-medium text-indigo-300 hover:bg-white/10 disabled:opacity-40"
+                  >
+                    Tümünü okundu yap
+                  </button>
+                  <button
+                    type="button"
+                    disabled={unreadNotifs === notifications.length}
+                    onClick={deleteReadNotifications}
+                    className="rounded-lg bg-white/5 px-2 py-1.5 text-[10px] font-medium text-rose-300 hover:bg-white/10 disabled:opacity-40"
+                  >
+                    Okunanları sil
+                  </button>
+                </div>
+              )}
+              {notifications.length === 0 ? (
+                <div className="py-3 text-center text-[11px] text-gray-500">
+                  Bildirim yok.
+                </div>
+              ) : (
+                notifications.map((notification) => (
+                  <div
+                    key={notification.id}
+                    className={`flex items-start gap-1 rounded-lg p-2 text-[11px] ${
+                      notification.read
+                        ? "opacity-60 hover:bg-white/5"
+                        : "border border-indigo-500/20 bg-indigo-500/10"
+                    }`}
+                  >
+                    <button
+                      type="button"
+                      onClick={() => {
+                        markNotificationRead(notification.id);
+                        if (notification.targetSection) {
+                          setActiveSection(notification.targetSection);
+                        }
+                        setShowNotifs(false);
+                        setDrawerOpen(false);
+                      }}
+                      className="min-w-0 flex-1 text-left"
+                    >
+                      <span className="block truncate font-semibold text-white">
+                        {notification.title}
+                      </span>
+                      <span className="mt-0.5 block break-words text-gray-400">
+                        {notification.body}
+                      </span>
+                    </button>
+                    <div className="flex shrink-0 items-center gap-1">
+                      {!notification.read && (
+                        <button
+                          type="button"
+                          title="Okundu işaretle"
+                          aria-label="Okundu işaretle"
+                          onClick={() => markNotificationRead(notification.id)}
+                          className="rounded p-1 text-emerald-400 hover:bg-emerald-500/15"
+                        >
+                          <Check className="h-3 w-3" />
+                        </button>
+                      )}
+                      <button
+                        type="button"
+                        title="Bildirimi sil"
+                        aria-label="Bildirimi sil"
+                        onClick={() => deleteNotification(notification.id)}
+                        className="rounded p-1 text-gray-500 hover:bg-rose-500/15 hover:text-rose-400"
+                      >
+                        <Trash2 className="h-3 w-3" />
+                      </button>
+                    </div>
+                  </div>
+                ))
               )}
             </div>
           )}

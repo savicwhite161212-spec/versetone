@@ -1,9 +1,13 @@
 "use client";
 
-import React, { useEffect, useState } from "react";
+import React, { useEffect, useState, useSyncExternalStore } from "react";
 import { Sparkles, ArrowRight, Eye, LogIn, UserPlus, X } from "lucide-react";
 import { NICKNAME_PLACEHOLDERS } from "@/lib/constants";
 import { useApp } from "@/context/AppContext";
+
+const subscribeToNoDesktopEvents = () => () => {};
+const getIsDesktopApp = () =>
+  Boolean(window.versetoneDesktop?.isDesktopApp);
 
 const GoogleGIcon = ({ className = "h-4 w-4" }: { className?: string }) => (
   <svg className={className} viewBox="0 0 24 24">
@@ -48,6 +52,11 @@ export function NicknameGateModal() {
   const [error, setError] = useState<string | null>(null);
   const [isGoogleLoading, setIsGoogleLoading] = useState(false);
   const [placeholderIndex, setPlaceholderIndex] = useState(0);
+  const isDesktopApp = useSyncExternalStore(
+    subscribeToNoDesktopEvents,
+    getIsDesktopApp,
+    () => false
+  );
 
   const googleClientId = process.env.NEXT_PUBLIC_GOOGLE_CLIENT_ID || "";
 
@@ -394,6 +403,28 @@ export function NicknameGateModal() {
               <Eye className="h-3.5 w-3.5" />
               <span>Misafir Olarak Okumaya Devam Et</span>
             </button>
+            {isDesktopApp && (
+              <button
+                type="button"
+                onClick={() => {
+                  if (
+                    !window.confirm(
+                      "Hesabına web sitesi üzerinden giriş yapmak için Versetone sitesini açalım mı?"
+                    )
+                  ) {
+                    return;
+                  }
+                  window.open(
+                    "https://versetone-eta.vercel.app/home?desktopReturn=1",
+                    "_blank",
+                    "noopener,noreferrer"
+                  );
+                }}
+                className="flex w-full items-center justify-center gap-2 rounded-xl border border-indigo-400/25 bg-indigo-400/10 px-4 py-2.5 text-xs font-medium text-indigo-200 transition hover:bg-indigo-400/20"
+              >
+                Site üzerinden kayıt ol / giriş yap
+              </button>
+            )}
           </div>
         )}
       </div>
