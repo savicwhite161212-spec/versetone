@@ -3,7 +3,6 @@ const {
   app,
   BrowserWindow,
   desktopCapturer,
-  dialog,
   ipcMain,
   session,
   shell,
@@ -19,10 +18,10 @@ let mainWindow;
 let pickerWindow;
 let pendingSourceSelection;
 let availableSources = new Map();
-let updatePromptOpen = false;
 let mainPageLoaded = false;
 let pendingAuthHandoff;
 let queuedAuthDeepLink;
+let updateState = { status: "idle", percent: 0 };
 
 const hasSingleInstanceLock = app.requestSingleInstanceLock();
 if (!hasSingleInstanceLock) {
@@ -98,6 +97,10 @@ function configureWebContents(contents, { allowGoogleLoginPopup = false } = {}) 
   contents.on("will-navigate", (event, url) => {
     if (isTrustedAppUrl(url)) return;
     event.preventDefault();
+    if (url.startsWith("versetone://")) {
+      void handleAuthDeepLink(url);
+      return;
+    }
     openExternal(url);
   });
 }
@@ -119,7 +122,14 @@ async function handleAuthDeepLink(rawUrl) {
   let token;
   try {
     const url = new URL(rawUrl);
-    if (url.protocol !== "versetone:" || url.hostname !== "auth") return;
+    if (url.protocol !== "versetone:") return;
+    if (url.hostname === "open") {
+      if (!mainWindow || mainWindow.isDestroyed()) createMainWindow();
+      mainWindow.show();
+      mainWindow.focus();
+      return;
+    }
+    if (url.hostname !== "auth") return;
     token = url.searchParams.get("token");
   } catch {
     return;
@@ -356,33 +366,90 @@ function configurePermissions() {
   );
 }
 
+function publishUpdateState(nextState) {
+  updateState = nextState;
+  if (
+    mainPageLoaded &&
+    mainWindow &&
+    !mainWindow.isDestroyed() &&
+    isTrustedAppUrl(mainWindow.webContents.getURL())
+  ) {
+    mainWindow.webContents.send("versetone:update-state", updateState);
+  }
+}
+
+function isTrustedUpdateRequest(event) {
+  return Boolean(
+    mainWindow &&
+      event.sender === mainWindow.webContents &&
+      isTrustedAppUrl(event.sender.getURL())
+  );
+}
+
+function registerUpdateHandlers() {
+  ipcMain.handle("versetone:get-update-state", (event) => {
+    if (!isTrustedUpdateRequest(event)) {
+      throw new Error("Güncelleme bilgisine erişim reddedildi.");
+    }
+    return updateState;
+  });
+
+  ipcMain.handle("versetone:check-updates", (event) => {
+    if (!isTrustedUpdateRequest(event)) {
+      throw new Error("Güncelleme denetimi isteği reddedildi.");
+    }
+    if (!app.isPackaged || updateState.status !== "idle") return false;
+    publishUpdateState({ status: "checking", percent: 0 });
+    void autoUpdater.checkForUpdates().catch((error) => {
+      console.error("Versetone güncellemesi denetlenemedi.", error);
+      publishUpdateState({ status: "idle", percent: 0 });
+    });
+    return true;
+  });
+
+  ipcMain.handle("versetone:install-update", (event) => {
+    if (!isTrustedUpdateRequest(event)) {
+      throw new Error("Güncelleme yükleme isteği reddedildi.");
+    }
+    if (updateState.status !== "downloaded") return false;
+    autoUpdater.quitAndInstall();
+    return true;
+  });
+}
+
 function configureAutoUpdates() {
   if (!app.isPackaged) return;
   autoUpdater.autoDownload = true;
-  autoUpdater.autoInstallOnAppQuit = true;
+  autoUpdater.autoInstallOnAppQuit = false;
+  autoUpdater.on("checking-for-update", () => {
+    publishUpdateState({ status: "checking", percent: 0 });
+  });
   autoUpdater.on("error", (error) => {
     console.error("Versetone güncellemesi kontrol edilemedi.", error);
+    publishUpdateState({ status: "idle", percent: 0 });
   });
-  autoUpdater.on("update-downloaded", async () => {
-    if (updatePromptOpen || !mainWindow || mainWindow.isDestroyed()) return;
-    updatePromptOpen = true;
-    const { response } = await dialog.showMessageBox(mainWindow, {
-      type: "info",
-      title: "Versetone güncellemesi hazır",
-      message: "Yeni Versetone sürümü indirildi.",
-      detail:
-        "Güncellemeyi şimdi kurup uygulamayı yeniden başlatabilir veya uygulamayı kapatırken kurulmasını bekleyebilirsin.",
-      buttons: ["Şimdi yeniden başlat", "Daha sonra"],
-      defaultId: 0,
-      cancelId: 1,
-      noLink: true,
+  autoUpdater.on("update-available", () => {
+    publishUpdateState({ status: "downloading", percent: 0 });
+  });
+  autoUpdater.on("download-progress", (progress) => {
+    publishUpdateState({
+      status: "downloading",
+      percent: Math.round(progress.percent),
     });
-    updatePromptOpen = false;
-    if (response === 0) autoUpdater.quitAndInstall();
   });
-  void autoUpdater.checkForUpdates();
+  autoUpdater.on("update-downloaded", () => {
+    publishUpdateState({ status: "downloaded", percent: 100 });
+  });
+  autoUpdater.on("update-not-available", () => {
+    publishUpdateState({ status: "idle", percent: 0 });
+  });
+  void autoUpdater.checkForUpdates().catch((error) => {
+    console.error("Versetone güncellemesi kontrol edilemedi.", error);
+  });
   setInterval(() => {
-    void autoUpdater.checkForUpdates();
+    void autoUpdater.checkForUpdates().catch((error) => {
+      console.error("Versetone güncellemesi kontrol edilemedi.", error);
+    });
   }, 60 * 60 * 1000).unref();
 }
 
@@ -391,6 +458,7 @@ app.whenReady().then(() => {
   app.setAsDefaultProtocolClient("versetone");
   configurePermissions();
   registerScreenPickerHandlers();
+  registerUpdateHandlers();
   createMainWindow();
   const startupDeepLink =
     process.argv.find((argument) => argument.startsWith("versetone://")) ||

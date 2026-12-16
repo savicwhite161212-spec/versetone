@@ -64,6 +64,8 @@ interface AppContextValue {
   isGuest: boolean;
   hasEnteredNickname: boolean;
   currentEmail: string | null;
+  desktopHandoffLink: string | null;
+  setDesktopHandoffLink: (url: string | null) => void;
   showNicknameModal: boolean;
   setShowNicknameModal: (v: boolean) => void;
   registerAccount: (
@@ -592,6 +594,9 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   const [isGuest, setIsGuest] = useState(true);
   const [hasEnteredNickname, setHasEnteredNickname] = useState(false);
   const [currentEmail, setCurrentEmail] = useState<string | null>(null);
+  const [desktopHandoffLink, setDesktopHandoffLink] = useState<string | null>(
+    null
+  );
   const [showNicknameModal, setShowNicknameModal] = useState(false);
   const [searchQuery, setSearchQuery] = useState("");
   const [notifications, setNotifications] = useState<AppNotification[]>([]);
@@ -2560,9 +2565,13 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   useEffect(() => {
     if (!isHydrated || typeof window === "undefined") return;
     const url = new URL(window.location.href);
-    if (url.searchParams.get("desktopReturn") !== "1") return;
+    const hasDesktopReturn =
+      url.searchParams.get("desktopReturn") === "1" ||
+      window.sessionStorage.getItem("versetoneDesktopReturn") === "1";
+    if (!hasDesktopReturn) return;
 
     const clearReturnFlag = () => {
+      window.sessionStorage.removeItem("versetoneDesktopReturn");
       url.searchParams.delete("desktopReturn");
       window.history.replaceState(
         null,
@@ -2580,15 +2589,6 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     if (desktopReturnHandledRef.current) return;
 
     desktopReturnHandledRef.current = true;
-    if (
-      !window.confirm(
-        "Giriş tamamlandı. Bu hesabı Versetone masaüstü uygulamasına aktarmak istiyor musun?"
-      )
-    ) {
-      clearReturnFlag();
-      return;
-    }
-
     void (async () => {
       try {
         const response = await fetch("/api/auth/handoff", {
@@ -2603,7 +2603,8 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         if (!response.ok || !result.ok || !result.deepLink) {
           throw new Error(result.error || "Uygulamaya giriş aktarılamadı.");
         }
-        window.location.assign(result.deepLink);
+        setDesktopHandoffLink(result.deepLink);
+        clearReturnFlag();
       } catch (error) {
         console.error("Masaüstü uygulamasına giriş aktarılamadı.", error);
         showToast(
@@ -6700,6 +6701,8 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         isGuest,
         hasEnteredNickname,
         currentEmail,
+        desktopHandoffLink,
+        setDesktopHandoffLink,
         showNicknameModal,
         setShowNicknameModal,
         registerAccount,

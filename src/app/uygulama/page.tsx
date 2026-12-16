@@ -1,5 +1,11 @@
 import Link from "next/link";
-import { ArrowDownToLine, ArrowLeft, RefreshCw, ShieldCheck } from "lucide-react";
+import {
+  ArrowDownToLine,
+  ArrowLeft,
+  ExternalLink,
+  RefreshCw,
+  ShieldCheck,
+} from "lucide-react";
 
 export const metadata = {
   title: "Versetone Masaüstü Uygulaması",
@@ -42,6 +48,14 @@ export default function DesktopAppPage() {
         >
           <ArrowDownToLine className="h-4 w-4" />
           Windows uygulamasını indir
+        </a>
+
+        <a
+          href="versetone://open"
+          className="flex w-full items-center justify-center gap-2 rounded-xl border border-white/15 bg-white/5 px-5 py-3 text-sm font-semibold text-gray-200 transition hover:bg-white/10"
+        >
+          <ExternalLink className="h-4 w-4" />
+          Uygulamayı Aç
         </a>
 
         <div className="flex items-start gap-3 rounded-xl border border-emerald-400/20 bg-emerald-400/5 p-4">

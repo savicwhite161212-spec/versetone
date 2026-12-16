@@ -139,6 +139,12 @@ export function NicknameGateModal() {
     }
 
     const redirectFallback = () => {
+      if (
+        new URLSearchParams(window.location.search).get("desktopReturn") ===
+        "1"
+      ) {
+        window.sessionStorage.setItem("versetoneDesktopReturn", "1");
+      }
       const redirectUri = `${window.location.origin}/home`;
       const params = new URLSearchParams({
         client_id: googleClientId,

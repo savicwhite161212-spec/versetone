@@ -33,6 +33,16 @@ if (!isScreenPicker) {
         if (authHandoffListener === callback) authHandoffListener = null;
       };
     },
+    checkForUpdates: () => ipcRenderer.invoke("versetone:check-updates"),
+    getUpdateState: () => ipcRenderer.invoke("versetone:get-update-state"),
+    onUpdateState: (callback) => {
+      const listener = (_event, state) => callback(state);
+      ipcRenderer.on("versetone:update-state", listener);
+      return () => {
+        ipcRenderer.removeListener("versetone:update-state", listener);
+      };
+    },
+    installUpdate: () => ipcRenderer.invoke("versetone:install-update"),
   });
 }
 

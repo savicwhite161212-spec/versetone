@@ -10,9 +10,21 @@ interface VersetoneDesktopApi {
   isDesktopApp: boolean;
   platform: string;
   version: string;
+  checkForUpdates: () => Promise<boolean>;
   onAuthHandoff: (
     callback: (result: DesktopAuthHandoff) => void
   ) => () => void;
+  getUpdateState: () => Promise<{
+    status: "idle" | "checking" | "downloading" | "downloaded";
+    percent: number;
+  }>;
+  onUpdateState: (
+    callback: (state: {
+      status: "idle" | "checking" | "downloading" | "downloaded";
+      percent: number;
+    }) => void
+  ) => () => void;
+  installUpdate: () => Promise<boolean>;
 }
 
 declare global {

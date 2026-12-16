@@ -32,6 +32,7 @@ import {
 } from "lucide-react";
 import { useApp } from "@/context/AppContext";
 import { ActiveSection } from "@/types/persona";
+import { DesktopUpdateButton } from "./DesktopUpdateButton";
 
 export function HamburgerDrawer() {
   const {
@@ -201,63 +202,66 @@ export function HamburgerDrawer() {
           <Menu className="h-5 w-5" />
         </button>
 
-        {activeSection === "FEED" && (
-          <div className="pointer-events-auto flex items-center gap-2">
-            <button
-              type="button"
-              onClick={() =>
-                setThemeMode(themeMode === "LIGHT" ? "DARK" : "LIGHT")
-              }
-              title={themeMode === "LIGHT" ? "Karanlık Tema" : "Açık Tema"}
-              aria-label="Tema Değiştir"
-              className="flex h-9 w-9 items-center justify-center rounded-xl border border-white/10 bg-[#151821]/85 text-gray-200 shadow-lg backdrop-blur-md transition hover:bg-[#1E2330] active:scale-95"
-            >
-              {themeMode === "LIGHT" ? (
-                <Moon className="h-4 w-4 text-indigo-300" />
-              ) : (
-                <Sun className="h-4 w-4 text-amber-300" />
-              )}
-            </button>
-            <button
-              type="button"
-              onClick={() => {
-                setDrawerOpen(true);
-                setShowNotifs(true);
-              }}
-              title="Bildirimler"
-              aria-label="Bildirimler"
-              className="relative flex h-9 w-9 items-center justify-center rounded-xl border border-white/10 bg-[#151821]/85 text-gray-200 shadow-lg backdrop-blur-md transition hover:bg-[#1E2330] active:scale-95"
-            >
-              <Bell className="h-4 w-4" />
-              {unreadNotifs > 0 && (
-                <span className="absolute -top-1 -right-1 flex h-4 min-w-4 items-center justify-center rounded-full bg-rose-500 px-1 text-[9px] font-bold text-white">
-                  {unreadNotifs}
-                </span>
-              )}
-            </button>
-            {isGuest && !hasEnteredNickname && (
+        <div className="pointer-events-auto mr-12 flex items-center gap-2">
+          <DesktopUpdateButton />
+          {activeSection === "FEED" && (
+            <>
               <button
-                onClick={() => setShowNicknameModal(true)}
-                className="rounded-xl border border-indigo-500/40 bg-indigo-600/20 px-3.5 py-2 text-xs font-medium text-indigo-200 backdrop-blur-md transition hover:bg-indigo-600/35"
-              >
-                Giriş Yap / Kayıt Ol
-              </button>
-            )}
-            <button
-              onClick={() => {
-                if (isGuest && !hasEnteredNickname) {
-                  setShowNicknameModal(true);
-                } else {
-                  setShowCreateModal(true);
+                type="button"
+                onClick={() =>
+                  setThemeMode(themeMode === "LIGHT" ? "DARK" : "LIGHT")
                 }
-              }}
-              className="flex items-center gap-1.5 rounded-xl bg-indigo-600 px-3.5 py-2 text-xs font-medium text-white shadow-lg transition hover:bg-indigo-500"
-            >
-              <Plus className="h-4 w-4" />
-              <span>Paylaş</span>
-            </button>
-          </div>
-        )}
+                title={themeMode === "LIGHT" ? "Karanlık Tema" : "Açık Tema"}
+                aria-label="Tema Değiştir"
+                className="flex h-9 w-9 items-center justify-center rounded-xl border border-white/10 bg-[#151821]/85 text-gray-200 shadow-lg backdrop-blur-md transition hover:bg-[#1E2330] active:scale-95"
+              >
+                {themeMode === "LIGHT" ? (
+                  <Moon className="h-4 w-4 text-indigo-300" />
+                ) : (
+                  <Sun className="h-4 w-4 text-amber-300" />
+                )}
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setDrawerOpen(true);
+                  setShowNotifs(true);
+                }}
+                title="Bildirimler"
+                aria-label="Bildirimler"
+                className="relative flex h-9 w-9 items-center justify-center rounded-xl border border-white/10 bg-[#151821]/85 text-gray-200 shadow-lg backdrop-blur-md transition hover:bg-[#1E2330] active:scale-95"
+              >
+                <Bell className="h-4 w-4" />
+                {unreadNotifs > 0 && (
+                  <span className="absolute -top-1 -right-1 flex h-4 min-w-4 items-center justify-center rounded-full bg-rose-500 px-1 text-[9px] font-bold text-white">
+                    {unreadNotifs}
+                  </span>
+                )}
+              </button>
+              {isGuest && !hasEnteredNickname && (
+                <button
+                  onClick={() => setShowNicknameModal(true)}
+                  className="rounded-xl border border-indigo-500/40 bg-indigo-600/20 px-3.5 py-2 text-xs font-medium text-indigo-200 backdrop-blur-md transition hover:bg-indigo-600/35"
+                >
+                  Giriş Yap / Kayıt Ol
+                </button>
+              )}
+              <button
+                onClick={() => {
+                  if (isGuest && !hasEnteredNickname) {
+                    setShowNicknameModal(true);
+                  } else {
+                    setShowCreateModal(true);
+                  }
+                }}
+                className="flex items-center gap-1.5 rounded-xl bg-indigo-600 px-3.5 py-2 text-xs font-medium text-white shadow-lg transition hover:bg-indigo-500"
+              >
+                <Plus className="h-4 w-4" />
+                <span>Paylaş</span>
+              </button>
+            </>
+          )}
+        </div>
       </header>
 
       {/* Çekmece Backdrop */}
@@ -312,10 +316,10 @@ export function HamburgerDrawer() {
           </button>
         </div>
 
-        <nav className="mt-2 flex-1 min-h-0 space-y-2 overflow-y-auto pr-1">
+        <nav className="drawer-nav mt-2 flex-1 min-h-0 space-y-2 overflow-hidden pr-1">
           {navGroups.map((group) => (
-            <div key={group.title} className="space-y-0.5">
-              <div className="px-2.5 pt-1 text-[9px] font-semibold uppercase tracking-wider text-gray-500">
+            <div key={group.title} className="drawer-nav-group space-y-0.5">
+              <div className="drawer-nav-heading px-2.5 pt-1 text-[9px] font-semibold uppercase tracking-wider text-gray-500">
                 {group.title}
               </div>
               {group.items.map((item) => {
@@ -324,7 +328,7 @@ export function HamburgerDrawer() {
                   <React.Fragment key={item.id}>
                   <button
                     onClick={() => handleSelect(item.id)}
-                    className={`flex w-full items-center justify-between rounded-lg px-2.5 py-1.5 text-xs transition ${
+                    className={`drawer-nav-item flex w-full items-center justify-between rounded-lg px-2.5 py-1.5 text-xs transition ${
                       isActive
                         ? "bg-indigo-600/20 text-indigo-300 font-medium border border-indigo-500/30"
                         : "text-gray-300 hover:bg-white/5 hover:text-white"
@@ -352,14 +356,24 @@ export function HamburgerDrawer() {
                     </div>
                   </button>
                   {group.title === "Sistem" && item.id === "SETTINGS" && (
-                    <Link
-                      href="/uygulama"
-                      onClick={() => setDrawerOpen(false)}
-                      className="flex w-full items-center gap-2.5 rounded-lg px-2.5 py-1.5 text-xs text-gray-300 transition hover:bg-white/5 hover:text-white"
-                    >
-                      <MonitorDown className="h-4 w-4 text-indigo-300" />
-                      <span>Windows uygulamasını indir</span>
-                    </Link>
+                    <>
+                      <Link
+                        href="/uygulama"
+                        onClick={() => setDrawerOpen(false)}
+                        className="drawer-nav-item drawer-nav-download flex w-full items-center gap-2.5 rounded-lg px-2.5 py-1.5 text-xs text-gray-300 transition hover:bg-white/5 hover:text-white"
+                      >
+                        <MonitorDown className="h-4 w-4 text-indigo-300" />
+                        <span>Windows uygulamasını indir</span>
+                      </Link>
+                      <a
+                        href="versetone://open"
+                        onClick={() => setDrawerOpen(false)}
+                        className="drawer-nav-item drawer-nav-download flex w-full items-center gap-2.5 rounded-lg px-2.5 py-1.5 text-xs text-gray-300 transition hover:bg-white/5 hover:text-white"
+                      >
+                        <Monitor className="h-4 w-4 text-emerald-300" />
+                        <span>Masaüstü uygulamasını aç</span>
+                      </a>
+                    </>
                   )}
                   </React.Fragment>
                 );
@@ -368,7 +382,7 @@ export function HamburgerDrawer() {
           ))}
         </nav>
 
-        <div className="mt-2 space-y-1.5 shrink-0 border-t border-white/10 pt-2.5">
+        <div className="drawer-footer relative mt-2 shrink-0 space-y-1.5 border-t border-white/10 pt-2.5">
           <button
             type="button"
             onClick={() => setShowNotifs((value) => !value)}
@@ -390,7 +404,7 @@ export function HamburgerDrawer() {
           </button>
 
           {showNotifs && (
-            <div className="max-h-56 space-y-1.5 overflow-y-auto rounded-xl border border-white/10 bg-[#0F1115] p-2">
+            <div className="drawer-notifications-panel absolute bottom-[calc(100%+0.5rem)] left-0 z-20 w-full space-y-1.5 overflow-hidden rounded-xl border border-white/10 bg-[#0F1115] p-2 shadow-2xl">
               {notifications.length > 0 && (
                 <div className="grid grid-cols-2 gap-1">
                   <button
@@ -416,7 +430,7 @@ export function HamburgerDrawer() {
                   Bildirim yok.
                 </div>
               ) : (
-                notifications.map((notification) => (
+                notifications.slice(0, 3).map((notification) => (
                   <div
                     key={notification.id}
                     className={`flex items-start gap-1 rounded-lg p-2 text-[11px] ${
@@ -440,7 +454,7 @@ export function HamburgerDrawer() {
                       <span className="block truncate font-semibold text-white">
                         {notification.title}
                       </span>
-                      <span className="mt-0.5 block break-words text-gray-400">
+                      <span className="mt-0.5 block truncate text-gray-400">
                         {notification.body}
                       </span>
                     </button>
@@ -468,6 +482,19 @@ export function HamburgerDrawer() {
                     </div>
                   </div>
                 ))
+              )}
+              {notifications.length > 3 && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setActiveSection("NOTIFICATIONS");
+                    setShowNotifs(false);
+                    setDrawerOpen(false);
+                  }}
+                  className="w-full rounded-lg bg-white/5 px-2 py-1.5 text-[10px] font-medium text-indigo-300 hover:bg-white/10"
+                >
+                  Tüm bildirimleri gör
+                </button>
               )}
             </div>
           )}

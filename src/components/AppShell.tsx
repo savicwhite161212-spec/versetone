@@ -42,6 +42,8 @@ export function AppShell() {
     setSearchQuery,
     currentBanInfo,
     isAdmin,
+    desktopHandoffLink,
+    setDesktopHandoffLink,
   } = useApp();
 
   const [feedScope, setFeedScope] = useState<"GENEL" | "FRIENDS">("GENEL");
@@ -176,6 +178,26 @@ export function AppShell() {
             : "relative z-10 flex flex-col min-h-[100dvh] w-full min-w-0"
         }
       >
+        {desktopHandoffLink && (
+          <div className="fixed left-1/2 top-16 z-[110] flex w-[min(92vw,28rem)] -translate-x-1/2 items-center justify-between gap-3 rounded-xl border border-indigo-400/30 bg-[#151821]/95 p-3 text-xs text-white shadow-2xl backdrop-blur-md">
+            <span>Giriş tamamlandı. Masaüstü uygulamasına geçebilirsin.</span>
+            <button
+              type="button"
+              onClick={() => window.location.assign(desktopHandoffLink)}
+              className="shrink-0 rounded-lg bg-indigo-600 px-3 py-2 font-semibold text-white transition hover:bg-indigo-500"
+            >
+              Uygulamayı Aç
+            </button>
+            <button
+              type="button"
+              onClick={() => setDesktopHandoffLink(null)}
+              aria-label="Kapat"
+              className="shrink-0 rounded-lg px-1.5 py-1 text-gray-400 hover:bg-white/10 hover:text-white"
+            >
+              <X className="h-4 w-4" />
+            </button>
+          </div>
+        )}
         <HamburgerDrawer />
         <VoiceCallPanel />
 

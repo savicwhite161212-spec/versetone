@@ -1,6 +1,6 @@
 {
   "name": "versetone-desktop",
-  "version": "1.0.4",
+  "version": "1.0.5",
   "description": "Versetone desktop application",
   "private": true,
   "author": "Versetone",
@@ -55,8 +55,7 @@
       ]
     },
     "nsis": {
-      "oneClick": false,
-      "allowToChangeInstallationDirectory": true,
+      "oneClick": true,
       "createDesktopShortcut": true,
       "createStartMenuShortcut": true,
       "shortcutName": "Versetone"
