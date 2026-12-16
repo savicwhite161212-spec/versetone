@@ -6,6 +6,7 @@ import {
   JetBrains_Mono,
   Cormorant_Garamond,
 } from "next/font/google";
+import { PwaLifecycle } from "@/components/PwaLifecycle";
 import "./globals.css";
 
 const inter = Inter({
@@ -40,12 +41,27 @@ export const viewport: Viewport = {
   width: "device-width",
   initialScale: 1,
   viewportFit: "cover",
+  themeColor: "#0F1115",
 };
 
 export const metadata: Metadata = {
-  title: "Satır Arası — Duygu, Blog, Müzik & Sohbet",
+  title: "Versetone — Satır Arası",
   description:
     "Duygularını, düşüncelerini, blog yazılarını, şarkı sözlerini ve kitap alıntılarını paylaş; ruh haline göre arkadaş bul ve birlikte şarkı dinle.",
+  applicationName: "Versetone",
+  manifest: "/manifest.webmanifest",
+  appleWebApp: {
+    capable: true,
+    title: "Versetone",
+    statusBarStyle: "black-translucent",
+  },
+  icons: {
+    icon: [
+      { url: "/icons/icon-192.png", sizes: "192x192", type: "image/png" },
+      { url: "/icons/icon-512.png", sizes: "512x512", type: "image/png" },
+    ],
+    apple: [{ url: "/icons/apple-touch-icon.png", sizes: "180x180" }],
+  },
 };
 
 export default function RootLayout({
@@ -65,6 +81,7 @@ export default function RootLayout({
           defer
         ></script>
         {children}
+        <PwaLifecycle />
       </body>
     </html>
   );

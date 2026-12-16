@@ -9,6 +9,21 @@ app_port: 7860
 
 This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://nextjs.org/docs/app/api-reference/cli/create-next-app).
 
+## Install Versetone as an app
+
+Versetone is installable as a Progressive Web App (PWA) from a supported
+browser; no separate desktop updater is required. On desktop, use the browser's
+install prompt or its “Install app” menu. On iPhone or iPad, open the site in
+Safari and choose **Share → Add to Home Screen**.
+
+The installed app loads the current site from the server. A service worker checks
+for updates when the app opens, when it returns to the foreground, and hourly;
+it reads the current deployment revision from the server, so a new site release
+is detected without reinstalling the app. When an update is ready, choose
+**Şimdi yenile** to activate it and reload the app. The worker does not cache API
+responses or private user data, and it does not interrupt an active session
+without the user choosing to reload.
+
 ## Getting Started
 
 First, run the development server:
