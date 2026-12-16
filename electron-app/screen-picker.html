@@ -1,0 +1,85 @@
+<!doctype html>
+<html lang="tr">
+  <head>
+    <meta charset="utf-8" />
+    <meta
+      http-equiv="Content-Security-Policy"
+      content="default-src 'self' data:; img-src 'self' data:; style-src 'self' 'unsafe-inline'; script-src 'self';"
+    />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Ekran paylaş</title>
+    <style>
+      :root {
+        color-scheme: dark;
+        font-family: "Segoe UI", sans-serif;
+        background: #0f1115;
+        color: #f3f4f6;
+      }
+      body {
+        margin: 0;
+        padding: 22px;
+      }
+      h1 {
+        margin: 0 0 6px;
+        font-size: 19px;
+      }
+      p {
+        margin: 0 0 16px;
+        color: #a1a1aa;
+        font-size: 13px;
+      }
+      #sources {
+        display: grid;
+        grid-template-columns: repeat(auto-fill, minmax(190px, 1fr));
+        gap: 12px;
+      }
+      button {
+        overflow: hidden;
+        padding: 8px;
+        color: inherit;
+        text-align: left;
+        background: #171a22;
+        border: 1px solid #303442;
+        border-radius: 12px;
+        cursor: pointer;
+      }
+      button:hover,
+      button:focus-visible {
+        outline: none;
+        border-color: #818cf8;
+        background: #202435;
+      }
+      img {
+        display: block;
+        width: 100%;
+        aspect-ratio: 16 / 9;
+        object-fit: contain;
+        background: #08090c;
+        border-radius: 7px;
+      }
+      strong,
+      small {
+        display: block;
+        overflow: hidden;
+        margin-top: 7px;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+      }
+      small {
+        margin-top: 3px;
+        color: #a1a1aa;
+      }
+      #status {
+        padding: 18px 0;
+        color: #a1a1aa;
+      }
+    </style>
+  </head>
+  <body>
+    <h1>Paylaşmak istediğin ekranı seç</h1>
+    <p>Yalnızca seçtiğin ekran veya pencere görüşmedeki kişilerle paylaşılır.</p>
+    <div id="status">Ekranlar yükleniyor…</div>
+    <div id="sources"></div>
+    <script src="./screen-picker.cjs"></script>
+  </body>
+</html>

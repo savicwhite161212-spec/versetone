@@ -24,6 +24,18 @@ is detected without reinstalling the app. When an update is ready, choose
 responses or private user data, and it does not interrupt an active session
 without the user choosing to reload.
 
+## Windows desktop app
+
+The Electron desktop app opens Versetone in its own application window; it does
+not launch a browser. The app uses the same server-backed UI and account, chat,
+music, community, and call features as the site. Site releases are available
+when the app opens. Desktop-shell releases are published as GitHub Releases and
+installed through the app updater after a user-confirmed restart.
+
+To publish a Windows x64 installer, update `electron-app/package.json`'s version
+and push a matching `v<version>` tag. The desktop release workflow builds the
+NSIS installer and publishes the auto-update metadata and artifacts.
+
 ## Getting Started
 
 First, run the development server:

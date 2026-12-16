@@ -1,0 +1,72 @@
+{
+  "name": "versetone-desktop",
+  "version": "1.0.0",
+  "description": "Versetone desktop application",
+  "private": true,
+  "author": "Versetone",
+  "main": "main.cjs",
+  "scripts": {
+    "start": "electron .",
+    "icons:win": "node scripts/create-icon.cjs",
+    "dist:win": "npm run icons:win && electron-builder --win nsis",
+    "release:win": "npm run icons:win && electron-builder --win nsis --publish always"
+  },
+  "dependencies": {
+    "electron-updater": "^6.8.11"
+  },
+  "devDependencies": {
+    "electron": "^45.8.0",
+    "electron-builder": "^26.18.0",
+    "png-to-ico": "^2.1.8"
+  },
+  "build": {
+    "appId": "app.versetone.desktop",
+    "productName": "Versetone",
+    "asar": true,
+    "directories": {
+      "buildResources": "assets",
+      "output": "dist"
+    },
+    "files": [
+      "main.cjs",
+      "preload.cjs",
+      "screen-picker.html",
+      "screen-picker.cjs",
+      "offline.html",
+      "scripts/create-icon.cjs",
+      "assets/icon.ico",
+      "package.json"
+    ],
+    "win": {
+      "icon": "assets/icon.ico",
+      "artifactName": "Versetone-Setup-${arch}.${ext}",
+      "target": [
+        {
+          "target": "nsis",
+          "arch": [
+            "x64"
+          ]
+        }
+      ]
+    },
+    "nsis": {
+      "oneClick": false,
+      "allowToChangeInstallationDirectory": true,
+      "createDesktopShortcut": true,
+      "createStartMenuShortcut": true,
+      "shortcutName": "Versetone"
+    },
+    "publish": [
+      {
+        "provider": "github",
+        "owner": "savicwhite161212-spec",
+        "repo": "versetone",
+        "releaseType": "release"
+      }
+    ]
+  },
+  "overrides": {
+    "semver": "^7.8.6",
+    "tar": "^8.1.9"
+  }
+}

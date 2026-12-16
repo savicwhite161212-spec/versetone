@@ -27,6 +27,7 @@ import {
   Monitor,
   Users,
   Trophy,
+  MonitorDown,
 } from "lucide-react";
 import { useApp } from "@/context/AppContext";
 import { ActiveSection } from "@/types/persona";
@@ -432,6 +433,14 @@ export function HamburgerDrawer() {
               )}
             </div>
           )}
+
+          <a
+            href="/uygulama"
+            className="flex w-full items-center justify-center gap-2 rounded-xl border border-indigo-400/25 bg-indigo-400/10 py-2 text-xs font-medium text-indigo-200 transition hover:bg-indigo-400/20"
+          >
+            <MonitorDown className="h-3.5 w-3.5" />
+            <span>Windows uygulamasını indir</span>
+          </a>
 
           {currentEmail && (
             <div className="rounded-xl border border-white/10 bg-white/5 px-3 py-2 text-[11px] text-indigo-300 truncate">

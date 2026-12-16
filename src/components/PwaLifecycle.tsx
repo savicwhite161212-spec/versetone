@@ -18,6 +18,7 @@ const subscribeToInstalledState = (callback: () => void) => {
 };
 
 const isRunningAsInstalledApp = () =>
+  navigator.userAgent.toLowerCase().includes(" electron/") ||
   window.matchMedia("(display-mode: standalone)").matches ||
   (navigator as Navigator & { standalone?: boolean }).standalone === true;
 
@@ -76,6 +77,7 @@ export function PwaLifecycle() {
 
     if (
       process.env.NODE_ENV === "production" &&
+      !navigator.userAgent.toLowerCase().includes(" electron/") &&
       "serviceWorker" in navigator &&
       window.isSecureContext
     ) {
