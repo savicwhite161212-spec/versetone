@@ -65,6 +65,7 @@ interface PeerEntry {
   callId: string;
   peerId: string;
   pc: RTCPeerConnection;
+  controlChannel: RTCDataChannel | null;
   audioEl: HTMLAudioElement;
   extraAudioEls?: HTMLAudioElement[];
   audioCtx?: AudioContext;
@@ -191,6 +192,13 @@ export function VoiceCallPanel() {
   const isNoiseSuppressionRef = useRef<boolean>(true);
   isNoiseSuppressionRef.current = isNoiseSuppression;
   const [isScreenSharing, setIsScreenSharing] = useState(false);
+  const [isBrowserTabShare, setIsBrowserTabShare] = useState(false);
+  const [pendingControlPeerIds, setPendingControlPeerIds] = useState<string[]>([]);
+  const [grantedControlPeerIds, setGrantedControlPeerIds] = useState<string[]>([]);
+  const [controlChannelPeerIds, setControlChannelPeerIds] = useState<string[]>([]);
+  const [remoteControlStatus, setRemoteControlStatus] = useState<
+    Record<string, "REQUESTED" | "GRANTED" | "DENIED">
+  >({});
   const [screenQuality, setScreenQuality] = useState<
     "720p" | "1080p" | "1440p" | "4K"
   >("1080p");
@@ -260,6 +268,12 @@ export function VoiceCallPanel() {
   const [showPingMs, setShowPingMs] = useState(false);
 
   const peersRef = useRef<Map<string, PeerEntry>>(new Map());
+  const isScreenSharingRef = useRef(false);
+  const screenShareSurfaceRef = useRef<string | null>(null);
+  const grantedControlPeerIdsRef = useRef(new Set<string>());
+  const pendingControlPeerIdsRef = useRef<string[]>([]);
+  const controlLastClickRef = useRef(new Map<string, number>());
+  const controlLastKeyRef = useRef(new Map<string, number>());
   const localStreamRef = useRef<MediaStream | null>(null);
   const rawMicStreamRef = useRef<MediaStream | null>(null);
   const micProcessorRef = useRef<DenoisedMicHandle | null>(null);
@@ -442,6 +456,12 @@ export function VoiceCallPanel() {
     entry.pc.ontrack = null;
     entry.pc.onconnectionstatechange = null;
     entry.pc.oniceconnectionstatechange = null;
+    if (entry.controlChannel) {
+      entry.controlChannel.onmessage = null;
+      entry.controlChannel.onopen = null;
+      entry.controlChannel.onclose = null;
+      entry.controlChannel.close();
+    }
     entry.pc.close();
     entry.audioEl.srcObject = null;
     entry.audioEl.remove();
@@ -452,6 +472,18 @@ export function VoiceCallPanel() {
     if (entry.audioCtx) {
       entry.audioCtx.close().catch(() => {});
     }
+    grantedControlPeerIdsRef.current.delete(peerId);
+    setGrantedControlPeerIds((prev) => prev.filter((id) => id !== peerId));
+    pendingControlPeerIdsRef.current = pendingControlPeerIdsRef.current.filter(
+      (id) => id !== peerId
+    );
+    setPendingControlPeerIds(pendingControlPeerIdsRef.current);
+    setControlChannelPeerIds((prev) => prev.filter((id) => id !== peerId));
+    setRemoteControlStatus((prev) => {
+      const next = { ...prev };
+      delete next[peerId];
+      return next;
+    });
     peersRef.current.delete(peerId);
   };
 
@@ -503,6 +535,14 @@ export function VoiceCallPanel() {
     setIsMuted(false);
     setIsDeafened(false);
     setIsScreenSharing(false);
+    isScreenSharingRef.current = false;
+    screenShareSurfaceRef.current = null;
+    setIsBrowserTabShare(false);
+    grantedControlPeerIdsRef.current.clear();
+    pendingControlPeerIdsRef.current = [];
+    setGrantedControlPeerIds([]);
+    setPendingControlPeerIds([]);
+    setRemoteControlStatus({});
     setCallSeconds(0);
     closePeerConnectionOnly();
     if (notifyServer && leftConvId) {
@@ -880,10 +920,270 @@ export function VoiceCallPanel() {
     }
   };
 
+  const sendControlMessage = (
+    peerId: string,
+    message: Record<string, unknown>
+  ): boolean => {
+    const channel = peersRef.current.get(peerId)?.controlChannel;
+    if (!channel || channel.readyState !== "open") return false;
+    channel.send(JSON.stringify(message));
+    return true;
+  };
+
+  const resetRemoteControlState = () => {
+    pendingControlPeerIdsRef.current.forEach((peerId) =>
+      sendControlMessage(peerId, { type: "DENIED" })
+    );
+    grantedControlPeerIdsRef.current.forEach((peerId) =>
+      sendControlMessage(peerId, { type: "REVOKED" })
+    );
+    grantedControlPeerIdsRef.current.clear();
+    pendingControlPeerIdsRef.current = [];
+    setPendingControlPeerIds([]);
+    setGrantedControlPeerIds([]);
+    setRemoteControlStatus({});
+  };
+
+  const respondToControlRequest = (peerId: string, allow: boolean) => {
+    pendingControlPeerIdsRef.current = pendingControlPeerIdsRef.current.filter(
+      (id) => id !== peerId
+    );
+    setPendingControlPeerIds(pendingControlPeerIdsRef.current);
+    if (!allow) {
+      sendControlMessage(peerId, { type: "DENIED" });
+      return;
+    }
+    if (
+      !isScreenSharingRef.current ||
+      screenShareSurfaceRef.current !== "browser" ||
+      !sendControlMessage(peerId, { type: "GRANTED" })
+    ) {
+      showToast("Kontrol izni verilemedi. Tarayıcı sekmesi paylaşımı açık olmalı.");
+      return;
+    }
+    grantedControlPeerIdsRef.current.add(peerId);
+    setGrantedControlPeerIds((prev) =>
+      prev.includes(peerId) ? prev : [...prev, peerId]
+    );
+  };
+
+  const revokeControlPermission = (peerId: string) => {
+    sendControlMessage(peerId, { type: "REVOKED" });
+    grantedControlPeerIdsRef.current.delete(peerId);
+    setGrantedControlPeerIds((prev) => prev.filter((id) => id !== peerId));
+  };
+
+  const sendRemoteClick = (
+    peerId: string,
+    video: HTMLVideoElement,
+    clientX: number,
+    clientY: number
+  ) => {
+    const rect = video.getBoundingClientRect();
+    if (!rect.width || !rect.height || !video.videoWidth || !video.videoHeight) {
+      return;
+    }
+    const scale = Math.min(
+      rect.width / video.videoWidth,
+      rect.height / video.videoHeight
+    );
+    const renderedWidth = video.videoWidth * scale;
+    const renderedHeight = video.videoHeight * scale;
+    const offsetX = (rect.width - renderedWidth) / 2;
+    const offsetY = (rect.height - renderedHeight) / 2;
+    const x = clientX - rect.left - offsetX;
+    const y = clientY - rect.top - offsetY;
+    if (x < 0 || y < 0 || x > renderedWidth || y > renderedHeight) return;
+    sendControlMessage(peerId, {
+      type: "CLICK",
+      x: x / renderedWidth,
+      y: y / renderedHeight,
+    });
+  };
+
+  const handleControlMessage = (entry: PeerEntry, raw: unknown) => {
+    if (typeof raw !== "string" || raw.length > 4096) return;
+    let message: { type?: string; x?: number; y?: number; key?: string };
+    try {
+      message = JSON.parse(raw);
+    } catch {
+      return;
+    }
+
+    if (message.type === "REQUEST") {
+      if (
+        !isScreenSharingRef.current ||
+        screenShareSurfaceRef.current !== "browser"
+      ) {
+        entry.controlChannel?.send(JSON.stringify({ type: "DENIED" }));
+        return;
+      }
+      if (!pendingControlPeerIdsRef.current.includes(entry.peerId)) {
+        pendingControlPeerIdsRef.current = [
+          ...pendingControlPeerIdsRef.current,
+          entry.peerId,
+        ];
+        setPendingControlPeerIds(pendingControlPeerIdsRef.current);
+      }
+      return;
+    }
+
+    if (message.type === "GRANTED") {
+      setRemoteControlStatus((prev) => ({
+        ...prev,
+        [entry.peerId]: "GRANTED",
+      }));
+      return;
+    }
+
+    if (message.type === "DENIED" || message.type === "REVOKED") {
+      setRemoteControlStatus((prev) => ({
+        ...prev,
+        [entry.peerId]: "DENIED",
+      }));
+      return;
+    }
+
+    if (message.type === "REVOKE") {
+      grantedControlPeerIdsRef.current.delete(entry.peerId);
+      setGrantedControlPeerIds((prev) =>
+        prev.filter((id) => id !== entry.peerId)
+      );
+      return;
+    }
+
+    if (
+      message.type === "KEY" &&
+      isScreenSharingRef.current &&
+      screenShareSurfaceRef.current === "browser" &&
+      grantedControlPeerIdsRef.current.has(entry.peerId) &&
+      message.key
+    ) {
+      const focused = document.activeElement;
+      if (
+        (!(focused instanceof HTMLInputElement) &&
+          !(focused instanceof HTMLTextAreaElement)) ||
+        focused instanceof HTMLInputElement &&
+          !["text", "search", "url", "tel"].includes(focused.type) ||
+        focused.disabled ||
+          focused.readOnly ||
+          message.key.length > 16 ||
+          (message.key.length === 1 && message.key < " ")
+      ) {
+        return;
+      }
+        const now = Date.now();
+        const lastKey = controlLastKeyRef.current.get(entry.peerId) || 0;
+        if (now - lastKey < 25) return;
+        controlLastKeyRef.current.set(entry.peerId, now);
+      const start = focused.selectionStart ?? focused.value.length;
+      const end = focused.selectionEnd ?? start;
+      if (message.key === "ArrowLeft" || message.key === "ArrowRight") {
+        const nextPosition =
+          message.key === "ArrowLeft"
+            ? Math.max(0, start - 1)
+            : Math.min(focused.value.length, end + 1);
+        focused.setSelectionRange(nextPosition, nextPosition);
+        return;
+      }
+      let replaceStart = start;
+      let replaceEnd = end;
+      let text = "";
+      if (message.key.length === 1) {
+        text = message.key;
+      } else if (message.key === "Backspace") {
+        if (replaceStart === replaceEnd) replaceStart = Math.max(0, start - 1);
+      } else if (message.key === "Delete") {
+        if (replaceStart === replaceEnd) {
+          replaceEnd = Math.min(focused.value.length, end + 1);
+        }
+      } else {
+        return;
+      }
+      focused.setRangeText(text, replaceStart, replaceEnd, "end");
+      focused.dispatchEvent(new Event("input", { bubbles: true }));
+      return;
+    }
+
+    if (
+      message.type !== "CLICK" ||
+      !isScreenSharingRef.current ||
+      screenShareSurfaceRef.current !== "browser" ||
+      !grantedControlPeerIdsRef.current.has(entry.peerId) ||
+      !Number.isFinite(message.x) ||
+      !Number.isFinite(message.y) ||
+      message.x! < 0 ||
+      message.x! > 1 ||
+      message.y! < 0 ||
+      message.y! > 1
+    ) {
+      return;
+    }
+
+    const now = Date.now();
+    const lastClick = controlLastClickRef.current.get(entry.peerId) || 0;
+    if (now - lastClick < 100) return;
+    controlLastClickRef.current.set(entry.peerId, now);
+
+    const target = document.elementFromPoint(
+      Math.round(message.x! * window.innerWidth),
+      Math.round(message.y! * window.innerHeight)
+    );
+    const interactive = target?.closest(
+      "button:not(:disabled),a,input:not(:disabled),select:not(:disabled),textarea:not(:disabled),summary,[role='button'],[tabindex]"
+    ) as HTMLElement | null;
+    if (!interactive || interactive.closest("[aria-hidden='true']")) return;
+    if (
+      interactive instanceof HTMLInputElement &&
+      ["file", "password"].includes(interactive.type)
+    ) {
+      return;
+    }
+    if (
+      interactive instanceof HTMLAnchorElement &&
+      (interactive.target === "_blank" ||
+        (interactive.href && new URL(interactive.href).origin !== location.origin))
+    ) {
+      return;
+    }
+    interactive.focus({ preventScroll: true });
+    interactive.click();
+  };
+
+  const configureControlChannel = (
+    entry: PeerEntry,
+    channel: RTCDataChannel
+  ) => {
+    entry.controlChannel = channel;
+    channel.onmessage = (event) => handleControlMessage(entry, event.data);
+    channel.onopen = () => {
+      setControlChannelPeerIds((prev) =>
+        prev.includes(entry.peerId) ? prev : [...prev, entry.peerId]
+      );
+    };
+    if (channel.readyState === "open") {
+      setControlChannelPeerIds((prev) =>
+        prev.includes(entry.peerId) ? prev : [...prev, entry.peerId]
+      );
+    }
+    channel.onclose = () => {
+      setControlChannelPeerIds((prev) =>
+        prev.filter((id) => id !== entry.peerId)
+      );
+      setRemoteControlStatus((prev) => {
+        const next = { ...prev };
+        delete next[entry.peerId];
+        return next;
+      });
+    };
+  };
+
   const createPeerFor = (callId: string, peerId: string): PeerEntry => {
     closePeerEntry(peerId);
 
     const pc = new RTCPeerConnection(ICE_CONFIG);
+    const controlChannel =
+      currentUser.id < peerId ? pc.createDataChannel("remote-control") : null;
     const audioEl = document.createElement("audio");
     audioEl.autoplay = true;
     audioEl.setAttribute("playsinline", "true");
@@ -919,6 +1219,7 @@ export function VoiceCallPanel() {
       callId,
       peerId,
       pc,
+      controlChannel,
       audioEl,
       screenSender,
       screenAudioSender,
@@ -934,6 +1235,9 @@ export function VoiceCallPanel() {
       connected: false,
     };
     peersRef.current.set(peerId, entry);
+    if (controlChannel) configureControlChannel(entry, controlChannel);
+    pc.ondatachannel = (event) =>
+      configureControlChannel(entry, event.channel);
 
     pc.onicecandidate = (e) => {
       if (e.candidate) {
@@ -1658,6 +1962,10 @@ export function VoiceCallPanel() {
     if (!isInCall) return;
 
     if (isScreenSharing) {
+      resetRemoteControlState();
+      isScreenSharingRef.current = false;
+      screenShareSurfaceRef.current = null;
+      setIsBrowserTabShare(false);
       peersRef.current.forEach((entry) => {
         if (entry.screenSender) {
           entry.pc.removeTrack(entry.screenSender);
@@ -1718,7 +2026,17 @@ export function VoiceCallPanel() {
       const rawScreenAudioTrack = shareSystemAudio
         ? displayStream.getAudioTracks()[0]
         : undefined;
-      if (!videoTrack) return;
+      if (!videoTrack) {
+        displayStream.getTracks().forEach((track) => track.stop());
+        return;
+      }
+      const displaySurface = (
+        videoTrack.getSettings() as MediaTrackSettings & {
+          displaySurface?: string;
+        }
+      ).displaySurface;
+      screenShareSurfaceRef.current = displaySurface || null;
+      setIsBrowserTabShare(displaySurface === "browser");
       try {
         videoTrack.contentHint = "detail";
       } catch {
@@ -1806,6 +2124,7 @@ export function VoiceCallPanel() {
         }
         applyScreenSenderQuality(sender, cfg.maxBitrate, screenFps);
       });
+      isScreenSharingRef.current = true;
       setIsScreenSharing(true);
       setTimeout(() => {
         if (localScreenPreviewRef.current) {
@@ -1815,6 +2134,10 @@ export function VoiceCallPanel() {
       }, 50);
 
       videoTrack.onended = () => {
+        resetRemoteControlState();
+        isScreenSharingRef.current = false;
+        screenShareSurfaceRef.current = null;
+        setIsBrowserTabShare(false);
         if (screenAudioProcessorRef.current) {
           clearInterval(screenAudioProcessorRef.current.intervalId);
           screenAudioProcessorRef.current.stream
@@ -2395,6 +2718,62 @@ export function VoiceCallPanel() {
               </span>
             </button>
 
+            {isScreenSharing && (
+              <div className="flex flex-wrap items-center gap-1.5 rounded-lg border border-indigo-400/30 bg-indigo-500/10 px-2 py-1.5 text-[10px] text-indigo-100">
+                <span>
+                  {isBrowserTabShare
+                    ? "Bu site sekmesi kontrol edilebilir"
+                    : "Kontrol için bu site sekmesini paylaş"}
+                </span>
+                <span className="text-indigo-100/70">
+                  Yalnızca bu sekme; masaüstü ve diğer uygulamalar kontrol edilemez.
+                </span>
+                {pendingControlPeerIds.map((peerId) => {
+                  const nickname =
+                    remoteCall?.participants.find((p) => p.id === peerId)
+                      ?.nickname || "Katılımcı";
+                  return (
+                    <span
+                      key={peerId}
+                      className="flex items-center gap-1 rounded bg-black/20 px-1.5 py-1"
+                    >
+                      <span>{nickname} kontrol istiyor</span>
+                      <button
+                        type="button"
+                        onClick={() => respondToControlRequest(peerId, true)}
+                        className="rounded bg-emerald-500/25 px-1.5 text-emerald-100 hover:bg-emerald-500/40"
+                      >
+                        İzin ver
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => respondToControlRequest(peerId, false)}
+                        className="rounded bg-rose-500/20 px-1.5 text-rose-100 hover:bg-rose-500/35"
+                      >
+                        Reddet
+                      </button>
+                    </span>
+                  );
+                })}
+                {grantedControlPeerIds.map((peerId) => {
+                  const nickname =
+                    remoteCall?.participants.find((p) => p.id === peerId)
+                      ?.nickname || "Katılımcı";
+                  return (
+                    <button
+                      key={peerId}
+                      type="button"
+                      onClick={() => revokeControlPermission(peerId)}
+                      title="Bu katılımcının kontrol iznini kaldır"
+                      className="rounded bg-emerald-500/25 px-1.5 py-1 text-emerald-100 hover:bg-rose-500/30"
+                    >
+                      {nickname} · izni kaldır
+                    </button>
+                  );
+                })}
+              </div>
+            )}
+
             {hasRemoteVideo &&
               (remoteStreamerIds.length > 0 ? remoteStreamerIds : ["default"]).map(
                 (sid) => {
@@ -2560,6 +2939,9 @@ export function VoiceCallPanel() {
                       ? remoteVideoStreamRef.current
                       : remoteStreamsByPeerRef.current.get(sid) ||
                         remoteVideoStreamRef.current;
+                  const controlStatus = remoteControlStatus[sid];
+                  const canRequestControl =
+                    sid !== "default" && controlChannelPeerIds.includes(sid);
 
                   if (!isWatched) {
                     return (
@@ -2654,17 +3036,58 @@ export function VoiceCallPanel() {
                             el.play().catch(() => {});
                           }
                         }}
+                        onPointerUp={(event) => {
+                          if (remoteControlStatus[sid] !== "GRANTED") return;
+                          event.preventDefault();
+                          event.stopPropagation();
+                          sendRemoteClick(
+                            sid,
+                            event.currentTarget,
+                            event.clientX,
+                            event.clientY
+                          );
+                          event.currentTarget.focus();
+                        }}
+                        onKeyDown={(event) => {
+                          if (
+                            remoteControlStatus[sid] !== "GRANTED" ||
+                            event.ctrlKey ||
+                            event.metaKey ||
+                            event.altKey
+                          ) {
+                            return;
+                          }
+                          const key = event.key;
+                          if (
+                            key.length !== 1 &&
+                            !["Backspace", "Delete", "ArrowLeft", "ArrowRight"].includes(
+                              key
+                            )
+                          ) {
+                            return;
+                          }
+                          if (sendControlMessage(sid, { type: "KEY", key })) {
+                            event.preventDefault();
+                            event.stopPropagation();
+                          }
+                        }}
                         autoPlay
                         playsInline
                         muted
-                        className={
+                        tabIndex={0}
+                        className={`${
                           isFullscreen && (isFocused || watchedRemoteIds.length <= 1)
                             ? "h-full w-full object-contain"
                             : isFocused
                             ? "block max-h-[60vh] w-auto max-w-full object-contain"
                             : "block h-48 sm:h-56 w-auto max-w-full object-contain"
-                        }
+                        } ${controlStatus === "GRANTED" ? "cursor-crosshair" : ""}`}
                       />
+                      {controlStatus === "GRANTED" && (
+                        <div className="pointer-events-none absolute bottom-2 left-2 z-10 rounded-lg bg-indigo-600/90 px-2 py-1 text-[10px] font-medium text-white">
+                          Bu site sekmesinde tıklama ve metin girişi iznin var
+                        </div>
+                      )}
 
                       {isFullscreen && streamCtxMenu && (
                         <div
@@ -2709,6 +3132,42 @@ export function VoiceCallPanel() {
                             : "opacity-0 pointer-events-none group-hover:opacity-100 group-hover:pointer-events-auto"
                         }`}
                       >
+                        {sid !== "default" && (
+                          <button
+                            type="button"
+                            disabled={
+                              !canRequestControl ||
+                              controlStatus === "REQUESTED"
+                            }
+                            onClick={() => {
+                              if (controlStatus === "GRANTED") {
+                                sendControlMessage(sid, { type: "REVOKE" });
+                                setRemoteControlStatus((prev) => {
+                                  const next = { ...prev };
+                                  delete next[sid];
+                                  return next;
+                                });
+                              } else if (
+                                sendControlMessage(sid, { type: "REQUEST" })
+                              ) {
+                                setRemoteControlStatus((prev) => ({
+                                  ...prev,
+                                  [sid]: "REQUESTED",
+                                }));
+                              }
+                            }}
+                            title="Bu site sekmesini kontrol etmek için izin iste"
+                            className="rounded-lg bg-indigo-600/90 px-2 py-1 text-[10px] font-medium text-white hover:bg-indigo-500 disabled:cursor-not-allowed disabled:opacity-50"
+                          >
+                            {controlStatus === "GRANTED"
+                              ? "Kontrolü bırak"
+                              : controlStatus === "REQUESTED"
+                              ? "İstek gönderildi"
+                              : controlStatus === "DENIED"
+                              ? "Yeniden iste"
+                              : "Kontrol iste"}
+                          </button>
+                        )}
                         <button
                           type="button"
                           title="Yayın Sesi Ayarla"
