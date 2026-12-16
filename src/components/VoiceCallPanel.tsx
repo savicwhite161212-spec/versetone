@@ -2681,22 +2681,31 @@ export function VoiceCallPanel() {
               </span>
             </button>
 
-            {shareSystemAudio && (
-              <select
-                multiple
-                value={screenAudioPeerIds}
-                onChange={(e) => {
-                  const selected = Array.from(e.currentTarget.selectedOptions).map((o) => o.value);
-                  setScreenAudioPeerIds(selected);
-                }}
-                title="Yayın sesini sadece seçili kullanıcılarla paylaş"
-                className="max-w-28 rounded-lg border border-white/10 bg-[#151821] px-2 py-1.5 text-[10px] text-gray-200 focus:outline-none"
-              >
-                {(remoteCall?.participants || []).filter((p) => p.id !== currentUser.id).map((p) => (
-                  <option key={p.id} value={p.id}>{p.nickname}</option>
-                ))}
-              </select>
-            )}
+            {shareSystemAudio &&
+              (remoteCall?.participants || []).filter(
+                (p) => p.id !== currentUser.id
+              ).length > 1 && (
+                <select
+                  multiple
+                  value={screenAudioPeerIds}
+                  onChange={(e) => {
+                    const selected = Array.from(
+                      e.currentTarget.selectedOptions
+                    ).map((o) => o.value);
+                    setScreenAudioPeerIds(selected);
+                  }}
+                  title="Yayın sesini sadece seçili kullanıcılarla paylaş"
+                  className="max-w-28 rounded-lg border border-white/10 bg-[#151821] px-2 py-1.5 text-[10px] text-gray-200 focus:outline-none"
+                >
+                  {(remoteCall?.participants || [])
+                    .filter((p) => p.id !== currentUser.id)
+                    .map((p) => (
+                      <option key={p.id} value={p.id}>
+                        {p.nickname}
+                      </option>
+                    ))}
+                </select>
+              )}
 
             <button
               type="button"
