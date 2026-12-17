@@ -297,6 +297,8 @@ interface AppContextValue {
   setShowCloseFriendHighlights: (show: boolean) => void;
   hideOnlineStatus: boolean;
   setHideOnlineStatus: (hide: boolean) => void;
+  doNotDisturb: boolean;
+  setDoNotDisturb: (enabled: boolean) => void;
   muteUiSounds: boolean;
   setMuteUiSounds: (mute: boolean) => void;
   repostPost: (originalPostId: string, editedContent: string) => void;
@@ -611,6 +613,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     error?: string;
   } | null>(null);
   const desktopReturnHandledRef = useRef(false);
+  const restoredSessionRef = useRef(false);
 
   const [currentUser, setCurrentUser] =
     useState<UserProfile>(DEFAULT_CURRENT_USER);
@@ -1003,6 +1006,23 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     }
   };
 
+  const [doNotDisturb, setDoNotDisturbState] = useState<boolean>(() => {
+    if (typeof window === "undefined") return false;
+    try {
+      return localStorage.getItem("satir_arasi_dnd_v1") === "true";
+    } catch {
+      return false;
+    }
+  });
+  const setDoNotDisturb = (enabled: boolean) => {
+    setDoNotDisturbState(enabled);
+    try {
+      localStorage.setItem("satir_arasi_dnd_v1", String(enabled));
+    } catch {
+      // ignore
+    }
+  };
+
   const [muteUiSounds, setMuteUiSoundsState] = useState<boolean>(() => {
     if (typeof window === "undefined") return false;
     try {
@@ -1142,10 +1162,18 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         activeSection !== "CHAT" ||
         (typeof document !== "undefined" && document.hidden);
       if (notLookingAtChat) {
-        playNotificationChime();
+        if (!muteUiSounds && !doNotDisturb) playNotificationChime();
       }
     }
-  }, [conversations, isRemoteLoaded, isGuest, currentUser.id, activeSection]);
+  }, [
+    conversations,
+    isRemoteLoaded,
+    isGuest,
+    currentUser.id,
+    activeSection,
+    muteUiSounds,
+    doNotDisturb,
+  ]);
   const [pendingGoogleUser, setPendingGoogleUser] = useState<{
     email: string;
     name?: string;
@@ -1871,6 +1899,34 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   }, []);
 
   useEffect(() => {
+    if (!isHydrated || restoredSessionRef.current) return;
+    restoredSessionRef.current = true;
+    void fetch("/api/account", { cache: "no-store" })
+      .then(async (response) => {
+        if (!response.ok) return null;
+        return (await response.json()) as {
+          ok?: boolean;
+          email?: string;
+          profile?: UserProfile;
+        };
+      })
+      .then((session) => {
+        if (!session?.ok || !session.email || !session.profile) return;
+        const cleanEmail = session.email.trim().toLowerCase();
+        const profile = { ...session.profile, email: cleanEmail };
+        setRegisteredProfiles((previous) => mergeProfiles(previous, [profile]));
+        setCurrentUser(profile);
+        setCurrentEmail(cleanEmail);
+        setIsGuest(false);
+        setHasEnteredNickname(true);
+        setShowNicknameModal(false);
+      })
+      .catch((error) => {
+        console.error("Oturum geri yüklenemedi.", error);
+      });
+  }, [isHydrated]);
+
+  useEffect(() => {
     if (!isHydrated) return;
     try {
       const saved = localStorage.getItem(
@@ -2523,11 +2579,20 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   };
 
   const logout = () => {
+    void fetch("/api/auth/logout", { method: "POST" }).catch((error) => {
+      console.error("Oturum kapatılamadı.", error);
+    });
     setIsGuest(true);
     setHasEnteredNickname(false);
     setCurrentEmail(null);
     setIsAdminVerified(false);
     setCurrentUser(DEFAULT_CURRENT_USER);
+    setFriendIds([]);
+    setCloseFriendIds([]);
+    setFriendRequests([]);
+    setConversations([]);
+    setActiveConversationId(null);
+    setSavedPostIds([]);
     setActiveSection("FEED");
     setDrawerOpen(false);
     setShowNicknameModal(true);
@@ -3954,8 +4019,12 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
 
   const updateBannerTheme = (themeId: string) => {
     const updated: UserProfile = { ...currentUser, bannerTheme: themeId };
+    setCurrentUser(updated);
     setRegisteredProfiles((prev) =>
-      prev.map((u) => (u.id === currentUser.id ? updated : u))
+      mergeProfiles(
+        prev.filter((user) => user.id !== currentUser.id),
+        [updated]
+      )
     );
     showToast("Profil kapak teması güncellendi.");
   };
@@ -6864,6 +6933,8 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         setShowCloseFriendHighlights,
         hideOnlineStatus,
         setHideOnlineStatus,
+        doNotDisturb,
+        setDoNotDisturb,
         muteUiSounds,
         setMuteUiSounds,
         repostPost,

@@ -18,6 +18,7 @@ import {
   Moon,
   Monitor,
   Keyboard,
+  Download,
 } from "lucide-react";
 import { useApp } from "@/context/AppContext";
 import { useTextHistory } from "@/hooks/useTextHistory";
@@ -59,6 +60,8 @@ export function SettingsView() {
     setShowCloseFriendHighlights,
     hideOnlineStatus,
     setHideOnlineStatus,
+    doNotDisturb,
+    setDoNotDisturb,
     muteUiSounds,
     setMuteUiSounds,
     desktopNotificationsEnabled,
@@ -74,7 +77,7 @@ export function SettingsView() {
   >(null);
 
   const [tab, setTab] = useState<
-    "PROFILE" | "APPEARANCE" | "MUSIC" | "SHORTCUTS" | "SECURITY" | "SAVED" | "LIKED"
+    "PROFILE" | "APPEARANCE" | "MUSIC" | "SHORTCUTS" | "SECURITY" | "SAVED" | "LIKED" | "BACKUP"
   >("PROFILE");
 
   React.useEffect(() => {
@@ -87,6 +90,7 @@ export function SettingsView() {
       security: "SECURITY",
       saved: "SAVED",
       liked: "LIKED",
+      backup: "BACKUP",
     };
     const mapped = activeSubTab ? slugMap[activeSubTab] : undefined;
     setTab(mapped || "PROFILE");
@@ -399,6 +403,31 @@ export function SettingsView() {
 
   const savedPosts = posts.filter((p) => savedPostIds.includes(p.id));
   const likedPosts = posts.filter((p) => p.likes.includes(currentUser.id));
+  const downloadLocalBackup = () => {
+    try {
+      const data: Record<string, string> = {};
+      for (let index = 0; index < localStorage.length; index += 1) {
+        const key = localStorage.key(index);
+        if (!key || !key.startsWith("satir_arasi_") || key.includes("accounts")) continue;
+        const value = localStorage.getItem(key);
+        if (value !== null) data[key] = value;
+      }
+      const blob = new Blob(
+        [JSON.stringify({ version: 1, exportedAt: new Date().toISOString(), data }, null, 2)],
+        { type: "application/json" }
+      );
+      const url = URL.createObjectURL(blob);
+      const anchor = document.createElement("a");
+      anchor.href = url;
+      anchor.download = `versetone-yedek-${new Date().toISOString().slice(0, 10)}.json`;
+      anchor.click();
+      URL.revokeObjectURL(url);
+      showToast("Yerel yedek indirildi.");
+    } catch (error) {
+      console.error("Yerel yedek oluşturulamadı.", error);
+      showToast("Yedek oluşturulamadı. Tarayıcı depolama iznini kontrol edin.");
+    }
+  };
 
   const tabs = [
     { id: "PROFILE", label: "Profil & Alıntı", icon: <User className="h-3.5 w-3.5" /> },
@@ -408,6 +437,7 @@ export function SettingsView() {
     { id: "SECURITY", label: "Günlük Kilidi & Destek", icon: <Lock className="h-3.5 w-3.5" /> },
     { id: "SAVED", label: `Kaydettiklerim (${savedPosts.length})`, icon: <Bookmark className="h-3.5 w-3.5" /> },
     { id: "LIKED", label: `Beğendiklerim (${likedPosts.length})`, icon: <Heart className="h-3.5 w-3.5" /> },
+    { id: "BACKUP", label: "Yerel Yedek", icon: <Download className="h-3.5 w-3.5" /> },
   ] as const;
 
   return (
@@ -429,6 +459,7 @@ export function SettingsView() {
                 SECURITY: "security",
                 SAVED: "saved",
                 LIKED: "liked",
+                BACKUP: "backup",
               };
               setActiveSubTab(slugMap[t.id]);
             }}
@@ -1155,6 +1186,48 @@ export function SettingsView() {
                 </button>
               </form>
 
+              <button
+                type="button"
+                onClick={async () => {
+                  const email = currentUser.email?.trim().toLowerCase();
+                  if (!email) {
+                    showToast("Hesabın e-posta adresi bulunamadı.");
+                    return;
+                  }
+                  try {
+                    const request = await fetch("/api/auth/forgot-password", {
+                      method: "POST",
+                      headers: { "Content-Type": "application/json" },
+                      body: JSON.stringify({ email }),
+                    });
+                    const requested = await request.json();
+                    if (!request.ok) throw new Error(requested.error || "E-posta gönderilemedi.");
+                    const code = window.prompt("E-postanıza gönderilen 6 haneli kodu girin.");
+                    if (!code) return;
+                    const password = window.prompt("Yeni güçlü şifrenizi girin.");
+                    if (!password) return;
+                    const resetResponse = await fetch("/api/auth/verify-email", {
+                      method: "POST",
+                      headers: { "Content-Type": "application/json" },
+                      body: JSON.stringify({
+                        email,
+                        code: code.trim(),
+                        purpose: "password-reset",
+                        password,
+                      }),
+                    });
+                    const reset = await resetResponse.json();
+                    if (!resetResponse.ok) throw new Error(reset.error || "Şifre sıfırlanamadı.");
+                    showToast("Şifren e-posta doğrulamasıyla sıfırlandı.");
+                  } catch (error) {
+                    showToast(error instanceof Error ? error.message : "Şifre sıfırlanamadı.");
+                  }
+                }}
+                className="rounded-xl border border-white/10 bg-[#151821]/90 px-4 py-2.5 text-xs font-semibold text-indigo-200 hover:bg-white/5"
+              >
+                Şifremi e-posta ile sıfırla
+              </button>
+
               <div className="rounded-2xl border border-white/10 bg-[#151821]/90 p-6">
                 <label className="flex items-center justify-between gap-3">
                   <div>
@@ -1168,17 +1241,37 @@ export function SettingsView() {
                     checked={twoFactorEnabled}
                     onChange={async (event) => {
                       const enabled = event.target.checked;
-                      const response = await fetch("/api/auth/two-factor", {
-                        method: "POST",
-                        headers: { "Content-Type": "application/json" },
-                        body: JSON.stringify({ enabled }),
-                      });
-                      const result = await response.json();
-                      if (response.ok) {
-                        setTwoFactorEnabled(Boolean(result.enabled));
-                        showToast(enabled ? "İki adımlı doğrulama açıldı." : "İki adımlı doğrulama kapatıldı.");
-                      } else {
-                        showToast(result.error || "Ayar değiştirilemedi.");
+                      try {
+                        const request = async (code?: string) =>
+                          fetch("/api/auth/two-factor", {
+                            method: "POST",
+                            headers: { "Content-Type": "application/json" },
+                            body: JSON.stringify({ enabled, code }),
+                          });
+                        let response = await request();
+                        let result = await response.json();
+                        if (response.ok && result.verificationRequired) {
+                          const code = window.prompt(
+                            "E-postanıza gönderilen 6 haneli doğrulama kodunu girin."
+                          );
+                          if (!code) {
+                            setTwoFactorEnabled(!enabled);
+                            return;
+                          }
+                          response = await request(code.trim());
+                          result = await response.json();
+                        }
+                        if (response.ok) {
+                          setTwoFactorEnabled(Boolean(result.enabled));
+                          showToast(enabled ? "İki adımlı doğrulama açıldı." : "İki adımlı doğrulama kapatıldı.");
+                        } else {
+                          setTwoFactorEnabled(!enabled);
+                          showToast(result.error || "Ayar değiştirilemedi.");
+                        }
+                      } catch (error) {
+                        setTwoFactorEnabled(!enabled);
+                        console.error("İki adımlı doğrulama ayarı değiştirilemedi.", error);
+                        showToast("Ayar değiştirilemedi. Bağlantınızı kontrol edin.");
                       }
                     }}
                     className="h-5 w-5 accent-indigo-500"
@@ -1192,19 +1285,26 @@ export function SettingsView() {
             <h2 className="text-sm font-semibold text-white">
               Gizlilik & Ses Tercihleri
             </h2>
-            <label className="flex items-center justify-between gap-3 rounded-xl border border-white/10 bg-[#0F1115] px-4 py-3 text-xs cursor-pointer">
+            <label className="flex items-center justify-between gap-3 rounded-xl border border-white/10 bg-[#0F1115] px-4 py-3 text-xs">
               <div>
-                <div className="font-medium text-white">Çevrimiçi Durumumu Gizle</div>
+                <div className="font-medium text-white">Durumum</div>
                 <div className="text-[11px] text-gray-400">
-                  Açıkken diğer kullanıcılar seni aktif/çevrimiçi olarak görmez.
+                  Çevrimdışıyken etkinlik gönderilmez; Rahatsız Etme modunda bildirim sesi çalmaz.
                 </div>
               </div>
-              <input
-                type="checkbox"
-                checked={hideOnlineStatus}
-                onChange={(e) => setHideOnlineStatus(e.target.checked)}
-                className="h-4 w-4 accent-indigo-500"
-              />
+              <select
+                value={hideOnlineStatus ? "offline" : doNotDisturb ? "dnd" : "online"}
+                onChange={(event) => {
+                  const status = event.target.value;
+                  setHideOnlineStatus(status === "offline");
+                  setDoNotDisturb(status === "dnd");
+                }}
+                className="rounded-lg border border-white/10 bg-[#0F1115] px-3 py-2 text-xs text-white"
+              >
+                <option value="online">Çevrimiçi</option>
+                <option value="dnd">Rahatsız Etme</option>
+                <option value="offline">Çevrimdışı</option>
+              </select>
             </label>
             <label className="flex items-center justify-between gap-3 rounded-xl border border-white/10 bg-[#0F1115] px-4 py-3 text-xs cursor-pointer">
               <div>
@@ -1393,21 +1493,23 @@ export function SettingsView() {
               sıfırlayabilir. Günlük ve Düşüncelerim içindeki notlarını asla
               göremezler.
             </p>
-            <div className="flex gap-2">
-              <input
-                type="text"
+            <div className="space-y-2">
+              <textarea
                 value={ticketReason}
                 onChange={(e) => setTicketReason(e.target.value)}
-                placeholder="Talep açıklaması (örn: Eski desenimi unuttum)..."
-                className="flex-1 rounded-xl border border-white/10 bg-[#0F1115] px-3.5 py-2 text-xs text-white focus:outline-none"
+                placeholder="Talebini veya yaşadığın sorunu ayrıntılı olarak yaz..."
+                rows={4}
+                maxLength={4000}
+                className="w-full resize-y rounded-xl border border-white/10 bg-[#0F1115] px-3.5 py-2 text-xs text-white focus:outline-none"
               />
               <button
                 type="button"
+                disabled={!ticketReason.trim()}
                 onClick={() => {
                   createSupportTicket(ticketReason);
                   setTicketReason("");
                 }}
-                className="rounded-xl bg-amber-500/20 px-4 py-2 text-xs font-medium text-amber-200 hover:bg-amber-500/30"
+                className="rounded-xl bg-amber-500/20 px-4 py-2 text-xs font-medium text-amber-200 hover:bg-amber-500/30 disabled:cursor-not-allowed disabled:opacity-50"
               >
                 Destek Talebi Aç
               </button>
@@ -1505,6 +1607,26 @@ export function SettingsView() {
             likedPosts.map((p) => <PostCard key={p.id} post={p} />)
           )}
         </div>
+      )}
+
+      {tab === "BACKUP" && (
+        <section className="space-y-4 rounded-2xl border border-white/10 bg-[#151821]/90 p-6">
+          <div>
+            <h2 className="text-sm font-semibold text-white">Bilgisayara yerel yedek</h2>
+            <p className="mt-2 text-xs leading-relaxed text-gray-400">
+              Bu tarayıcıda saklanan Versetone verilerini JSON dosyası olarak indirir.
+              Hesap giriş bilgileri yedeğe eklenmez. Sunucudaki veriler bu dosyaya dahil değildir.
+            </p>
+          </div>
+          <button
+            type="button"
+            onClick={downloadLocalBackup}
+            className="inline-flex items-center gap-2 rounded-xl bg-indigo-600 px-4 py-2.5 text-xs font-semibold text-white hover:bg-indigo-500"
+          >
+            <Download className="h-4 w-4" />
+            Yedeği indir
+          </button>
+        </section>
       )}
     </div>
   );

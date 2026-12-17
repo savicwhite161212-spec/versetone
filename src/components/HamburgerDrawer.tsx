@@ -166,7 +166,7 @@ export function HamburgerDrawer() {
         },
         {
           id: "READING_LIST",
-          label: "Okuma Defteri",
+          label: "Kaydedilenler",
           icon: <Bookmark className="h-4 w-4 text-purple-300" />,
         },
       ],
@@ -218,7 +218,11 @@ export function HamburgerDrawer() {
           <Menu className="h-5 w-5" />
         </button>
 
-        <div className="pointer-events-auto mr-12 flex items-center gap-2">
+        <div
+          className={`pointer-events-auto flex min-w-0 items-center gap-1.5 ${
+            isDesktopApp ? "mr-28" : "mr-12"
+          }`}
+        >
           <DesktopUpdateButton />
           {activeSection === "FEED" && (
             <>
@@ -405,7 +409,9 @@ export function HamburgerDrawer() {
                       )}
                     </div>
                   </button>
-                  {group.title === "Sistem" && item.id === "SETTINGS" && (
+                  {!isDesktopApp &&
+                    group.title === "Sistem" &&
+                    item.id === "SETTINGS" && (
                     <>
                       <Link
                         href="/uygulama"

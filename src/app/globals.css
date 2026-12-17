@@ -8,11 +8,9 @@ body {
 
 @media (max-height: 740px) {
   .drawer-nav {
-    display: grid;
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-    align-content: start;
-    column-gap: 0.25rem;
-    row-gap: 0.25rem;
+    display: flex;
+    flex-direction: column;
+    gap: 0.25rem;
   }
 
   .drawer-nav-group {
@@ -68,30 +66,10 @@ body {
 }
 
 @media (max-height: 560px) {
-  .drawer-nav {
-    grid-template-columns: repeat(3, minmax(0, 1fr));
-    column-gap: 0.15rem;
-  }
-
   .drawer-nav-item {
-    justify-content: center;
-    padding-inline: 0.15rem;
-  }
-
-  .drawer-nav-item > div:first-child {
-    justify-content: center;
-  }
-
-  .drawer-nav-item > div:first-child > span {
-    display: none;
-  }
-
-  .drawer-nav-item > div:nth-child(2) {
-    display: none;
-  }
-
-  .drawer-nav-download > span {
-    display: none;
+    min-height: 23px;
+    padding-block: 0.15rem;
+    font-size: 9px;
   }
 }
 
@@ -191,6 +169,36 @@ textarea {
 /* Açık Tema (Light Theme) Desteği */
 html[data-theme="light"] {
   color-scheme: light;
+}
+
+html[data-theme="dark"] {
+  color-scheme: dark;
+}
+
+html[data-theme="dark"] input[type="checkbox"],
+html[data-theme="dark"] input[type="radio"] {
+  accent-color: #818cf8;
+}
+
+html[data-theme="light"] input[type="checkbox"],
+html[data-theme="light"] input[type="radio"] {
+  accent-color: #4f46e5;
+}
+
+html[data-theme="light"] input:not([type="checkbox"]):not([type="radio"]),
+html[data-theme="light"] select,
+html[data-theme="light"] textarea {
+  color: #172033;
+}
+
+html[data-theme="light"] input::placeholder,
+html[data-theme="light"] textarea::placeholder {
+  color: #64748b;
+}
+
+html[data-theme="light"] select option {
+  color: #172033;
+  background: #fff;
 }
 
 html[data-theme="light"] body {

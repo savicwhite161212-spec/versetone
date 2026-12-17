@@ -11,6 +11,30 @@ import { readSessionFromRequest, SESSION_COOKIE_NAME } from "@/lib/security";
 
 type RecordItem = { id?: string; [key: string]: unknown };
 
+export async function GET(req: Request) {
+  const session = readSessionFromRequest(req);
+  if (!session?.email || !session.userId || !isRedisConfigured()) {
+    return NextResponse.json({ ok: false }, { status: 401 });
+  }
+  const email = session.email.trim().toLowerCase();
+  const account = await kvGetJson<{
+    email?: string;
+    profile?: { id?: string; [key: string]: unknown };
+  }>(`accounts:${email}`);
+  if (
+    !account?.profile?.id ||
+    account.profile.id !== session.userId ||
+    account.email?.toLowerCase() !== email
+  ) {
+    return NextResponse.json({ ok: false }, { status: 401 });
+  }
+  return NextResponse.json({
+    ok: true,
+    email,
+    profile: { ...account.profile, email },
+  });
+}
+
 function isOwnedBy(item: RecordItem, userId: string): boolean {
   return (
     item.authorId === userId ||

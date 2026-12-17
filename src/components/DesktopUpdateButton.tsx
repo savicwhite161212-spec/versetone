@@ -42,15 +42,20 @@ export function DesktopUpdateButton() {
   const isReady = updateState.status === "downloaded";
   const isBusy =
     updateState.status === "checking" || updateState.status === "downloading";
+  if (
+    updateState.status === "idle" ||
+    updateState.status === "checking"
+  ) {
+    return null;
+  }
+
   const label = installing
     ? "Uygulama yeniden başlatılıyor"
     : isReady
       ? "Güncellemeyi yükle ve yeniden başlat"
       : updateState.status === "downloading"
         ? `Güncelleme indiriliyor: %${updateState.percent}`
-        : updateState.status === "checking"
-          ? "Güncelleme kontrol ediliyor"
-          : "Güncellemeleri denetle";
+        : `Güncelleme indiriliyor: %${updateState.percent}`;
 
   return (
     <button
@@ -93,9 +98,7 @@ export function DesktopUpdateButton() {
             ? "Güncellemeyi yükle"
             : updateState.status === "downloading"
               ? `%${updateState.percent}`
-              : updateState.status === "checking"
-                ? "Kontrol ediliyor"
-                : "Güncelleme"}
+              : `%${updateState.percent}`}
       </span>
     </button>
   );

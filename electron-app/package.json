@@ -1,6 +1,6 @@
 {
   "name": "versetone-desktop",
-  "version": "1.0.6",
+  "version": "1.0.7",
   "description": "Versetone desktop application",
   "private": true,
   "author": "Versetone",
@@ -25,7 +25,9 @@
     "protocols": [
       {
         "name": "Versetone desktop login",
-        "schemes": ["versetone"]
+        "schemes": [
+          "versetone"
+        ]
       }
     ],
     "directories": {
