@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useEffect, useState } from "react";
+import React, { useEffect, useState, useSyncExternalStore } from "react";
 import { Sparkles, ArrowRight, Eye, LogIn, UserPlus, X } from "lucide-react";
 import { NICKNAME_PLACEHOLDERS } from "@/lib/constants";
 import { getNicknameValidationErrors } from "@/lib/nickname";
@@ -27,6 +27,13 @@ const GoogleGIcon = ({ className = "h-4 w-4" }: { className?: string }) => (
     />
   </svg>
 );
+
+const subscribeToNoDesktopEvents = () => () => {};
+const getIsDesktopApp = () =>
+  typeof window !== "undefined" &&
+  Boolean(window.versetoneDesktop?.isDesktopApp);
+const DESKTOP_LOGIN_URL =
+  "https://versetone-eta.vercel.app/home?desktopReturn=1";
 
 export function NicknameGateModal() {
   const {
@@ -59,6 +66,12 @@ export function NicknameGateModal() {
   const [pendingVerificationEmail, setPendingVerificationEmail] = useState("");
   const [verificationPurpose, setVerificationPurpose] = useState<"register" | "password-reset" | "two-factor">("register");
   const [placeholderIndex, setPlaceholderIndex] = useState(0);
+  const [showDesktopLoginConfirm, setShowDesktopLoginConfirm] = useState(false);
+  const isDesktopApp = useSyncExternalStore(
+    subscribeToNoDesktopEvents,
+    getIsDesktopApp,
+    () => false
+  );
 
   const googleClientId = process.env.NEXT_PUBLIC_GOOGLE_CLIENT_ID || "";
 
@@ -92,6 +105,10 @@ export function NicknameGateModal() {
 
   const handleGoogleRedirectLogin = async () => {
     setError(null);
+    if (isDesktopApp) {
+      window.open(DESKTOP_LOGIN_URL, "_blank", "noopener,noreferrer");
+      return;
+    }
     if (!googleClientId) {
       setError("Google Client ID yapılandırılmamış.");
       return;
@@ -390,6 +407,7 @@ export function NicknameGateModal() {
             setAcceptedTerms(false);
             setAcceptedPrivacy(false);
             setLegalError(null);
+            setShowDesktopLoginConfirm(false);
           }}
           aria-label="Kapat"
           className="absolute top-4 right-4 rounded-lg p-1.5 text-gray-400 hover:bg-white/10 hover:text-white"
@@ -697,9 +715,55 @@ export function NicknameGateModal() {
               <Eye className="h-3.5 w-3.5" />
               <span>Misafir Olarak Okumaya Devam Et</span>
             </button>
+            {isDesktopApp && (
+              <button
+                type="button"
+                onClick={() => setShowDesktopLoginConfirm(true)}
+                className="flex w-full items-center justify-center gap-2 rounded-xl border border-indigo-400/25 bg-indigo-400/10 px-4 py-2.5 text-xs font-medium text-indigo-200 transition hover:bg-indigo-400/20"
+              >
+                <LogIn className="h-4 w-4" />
+                <span>Site üzerinden kayıt ol / giriş yap</span>
+              </button>
+            )}
           </div>
         )}
       </div>
+      {showDesktopLoginConfirm && (
+        <div className="fixed inset-0 z-[70] flex items-center justify-center bg-black/70 p-4 backdrop-blur-sm">
+          <div
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="desktop-login-title"
+            className="w-full max-w-sm rounded-2xl border border-white/10 bg-[#151821] p-5 text-white shadow-2xl"
+          >
+            <h2 id="desktop-login-title" className="text-base font-semibold">
+              Site üzerinden giriş
+            </h2>
+            <p className="mt-2 text-sm leading-relaxed text-gray-400">
+              Tarayıcıda giriş yaptıktan sonra hesabın masaüstü uygulamasına aktarılacak. Site uygulamanın içine açılmaz.
+            </p>
+            <div className="mt-5 flex justify-end gap-2">
+              <button
+                type="button"
+                onClick={() => setShowDesktopLoginConfirm(false)}
+                className="rounded-xl border border-white/10 px-4 py-2 text-sm text-gray-300 hover:bg-white/5"
+              >
+                İptal
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setShowDesktopLoginConfirm(false);
+                  window.open(DESKTOP_LOGIN_URL, "_blank", "noopener,noreferrer");
+                }}
+                className="rounded-xl bg-indigo-600 px-4 py-2 text-sm font-medium text-white hover:bg-indigo-500"
+              >
+                Siteyi aç
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
       {activeLegalDocument && (
         <div className="fixed inset-0 z-[80] flex items-center justify-center bg-black/75 p-4 backdrop-blur-sm">
           <section

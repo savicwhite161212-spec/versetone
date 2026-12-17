@@ -338,7 +338,7 @@ export function HamburgerDrawer() {
       {/* Sol Çekmece Menü */}
       <aside
         className={`drawer-sidebar fixed top-0 left-0 z-50 flex h-[100dvh] max-h-[100dvh] ${
-          isDesktopApp ? "w-80" : "w-72"
+          isDesktopApp ? "drawer-sidebar-desktop w-80" : "w-72"
         } flex-col justify-between overflow-hidden border-r border-white/10 bg-[#12151D] p-3 shadow-2xl transition-transform duration-300 ${
           drawerOpen ? "translate-x-0" : "-translate-x-full"
         }`}

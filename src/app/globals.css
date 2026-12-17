@@ -82,6 +82,46 @@ html {
   }
 }
 
+.drawer-sidebar-desktop .drawer-nav-item {
+  min-height: 29px;
+  padding: 0.4rem 0.55rem;
+  font-size: 13px;
+}
+
+.drawer-sidebar-desktop .drawer-nav-item > div:first-child {
+  gap: 0.75rem;
+}
+
+.drawer-sidebar-desktop .drawer-nav-item > div:first-child > svg {
+  width: 18px;
+  height: 18px;
+}
+
+@media (max-height: 900px) {
+  .drawer-sidebar.drawer-sidebar-desktop .drawer-nav-item {
+    min-height: 25px;
+    padding: 0.25rem 0.4rem;
+    font-size: 10px;
+  }
+
+  .drawer-sidebar.drawer-sidebar-desktop .drawer-nav-item > div:first-child {
+    gap: 0.4rem;
+  }
+
+  .drawer-sidebar.drawer-sidebar-desktop .drawer-nav-item > div:first-child > svg {
+    width: 17px;
+    height: 17px;
+  }
+}
+
+@media (max-height: 560px) {
+  .drawer-sidebar.drawer-sidebar-desktop .drawer-nav-item {
+    min-height: 23px;
+    padding-block: 0.15rem;
+    font-size: 9px;
+  }
+}
+
 button,
 a,
 input,
