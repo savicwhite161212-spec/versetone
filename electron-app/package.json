@@ -1,6 +1,6 @@
 {
   "name": "versetone-desktop",
-  "version": "1.0.12",
+  "version": "1.0.13",
   "description": "Versetone desktop application",
   "private": true,
   "author": "Versetone",
@@ -69,6 +69,7 @@
     "nsis": {
       "oneClick": false,
       "allowToChangeInstallationDirectory": false,
+      "include": "scripts/installer.nsh",
       "installerHeader": "assets/installer-header.bmp",
       "installerSidebar": "assets/installer-sidebar.bmp",
       "createDesktopShortcut": true,

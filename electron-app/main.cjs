@@ -759,7 +759,7 @@ function registerUpdateHandlers() {
       throw new Error("Güncelleme yükleme isteği reddedildi.");
     }
     if (updateState.status !== "downloaded") return false;
-    autoUpdater.quitAndInstall();
+    autoUpdater.quitAndInstall(true, true);
     return true;
   });
 }

@@ -18,6 +18,7 @@ import {
   Moon,
   Monitor,
   Keyboard,
+  Volume2,
 } from "lucide-react";
 import { useApp } from "@/context/AppContext";
 import { useTextHistory } from "@/hooks/useTextHistory";
@@ -78,7 +79,17 @@ export function SettingsView() {
   >(null);
 
   const [tab, setTab] = useState<
-    "PROFILE" | "APPEARANCE" | "MUSIC" | "SHORTCUTS" | "SECURITY" | "SAVED" | "LIKED"
+    | "PROFILE"
+    | "APPEARANCE"
+    | "MUSIC"
+    | "SHORTCUTS"
+    | "ACCOUNT"
+    | "JOURNAL"
+    | "PRIVACY"
+    | "SOUND"
+    | "SUPPORT"
+    | "SAVED"
+    | "LIKED"
   >("PROFILE");
 
   React.useEffect(() => {
@@ -88,7 +99,12 @@ export function SettingsView() {
       appearance: "APPEARANCE",
       music: "MUSIC",
       shortcuts: "SHORTCUTS",
-      security: "SECURITY",
+      security: "JOURNAL",
+      account: "ACCOUNT",
+      journal: "JOURNAL",
+      privacy: "PRIVACY",
+      sound: "SOUND",
+      support: "SUPPORT",
       saved: "SAVED",
       liked: "LIKED",
     };
@@ -416,7 +432,11 @@ export function SettingsView() {
     { id: "APPEARANCE", label: "Akış Arka Planı", icon: <ImageIcon className="h-3.5 w-3.5" /> },
     { id: "MUSIC", label: "Müzik & 30sn", icon: <Music className="h-3.5 w-3.5" /> },
     { id: "SHORTCUTS", label: "Tuş Kombinasyonları", icon: <Keyboard className="h-3.5 w-3.5" /> },
-    { id: "SECURITY", label: "Günlük Kilidi & Destek", icon: <Lock className="h-3.5 w-3.5" /> },
+    { id: "ACCOUNT", label: "Hesap Güvenliği", icon: <ShieldAlert className="h-3.5 w-3.5" /> },
+    { id: "JOURNAL", label: "Günlük Kilidi", icon: <Lock className="h-3.5 w-3.5" /> },
+    { id: "PRIVACY", label: "Gizlilik", icon: <ShieldAlert className="h-3.5 w-3.5" /> },
+    { id: "SOUND", label: "Ses & Bildirim", icon: <Volume2 className="h-3.5 w-3.5" /> },
+    { id: "SUPPORT", label: "Destek", icon: <LifeBuoy className="h-3.5 w-3.5" /> },
     { id: "SAVED", label: `Kaydettiklerim (${savedPosts.length})`, icon: <Bookmark className="h-3.5 w-3.5" /> },
     { id: "LIKED", label: `Beğendiklerim (${likedPosts.length})`, icon: <Heart className="h-3.5 w-3.5" /> },
   ] as const;
@@ -437,7 +457,11 @@ export function SettingsView() {
                 APPEARANCE: "background",
                 MUSIC: "music",
                 SHORTCUTS: "shortcuts",
-                SECURITY: "security",
+                ACCOUNT: "account",
+                JOURNAL: "journal",
+                PRIVACY: "privacy",
+                SOUND: "sound",
+                SUPPORT: "support",
                 SAVED: "saved",
                 LIKED: "liked",
               };
@@ -1141,10 +1165,14 @@ export function SettingsView() {
         </div>
       )}
 
-      {/* 5. Günlük & Düşüncelerim Kilidi + Gizlilik Tercihleri */}
-      {tab === "SECURITY" && (
+      {/* Hesap, günlük kilidi, gizlilik ve destek tercihleri */}
+      {(tab === "ACCOUNT" ||
+        tab === "JOURNAL" ||
+        tab === "PRIVACY" ||
+        tab === "SOUND" ||
+        tab === "SUPPORT") && (
         <div className="space-y-6">
-          {!isGuest && (
+          {tab === "ACCOUNT" && !isGuest && (
             <>
               <form
                 onSubmit={async (event) => {
@@ -1276,9 +1304,19 @@ export function SettingsView() {
             </>
           )}
 
-          <div className="rounded-2xl border border-white/10 bg-[#151821]/90 p-6 space-y-4">
+          {tab === "ACCOUNT" && isGuest && (
+            <div className="rounded-2xl border border-white/10 bg-[#151821]/90 p-6">
+              <h2 className="text-sm font-semibold text-white">Hesap Güvenliği</h2>
+              <p className="mt-2 text-xs text-gray-400">
+                Şifre, e-posta doğrulaması ve iki adımlı doğrulama ayarları için hesabına giriş yap.
+              </p>
+            </div>
+          )}
+
+          {tab === "PRIVACY" && (
+            <div className="rounded-2xl border border-white/10 bg-[#151821]/90 p-6 space-y-4">
             <h2 className="text-sm font-semibold text-white">
-              Gizlilik & Ses Tercihleri
+              Gizlilik Tercihleri
             </h2>
             <label className="flex items-center justify-between gap-3 rounded-xl border border-white/10 bg-[#0F1115] px-4 py-3 text-xs">
               <div>
@@ -1301,6 +1339,14 @@ export function SettingsView() {
                 <option value="offline">Çevrimdışı</option>
               </select>
             </label>
+            </div>
+          )}
+
+          {tab === "SOUND" && (
+            <div className="rounded-2xl border border-white/10 bg-[#151821]/90 p-6 space-y-4">
+              <h2 className="text-sm font-semibold text-white">
+                Ses & Bildirim Tercihleri
+              </h2>
             <label className="flex items-center justify-between gap-3 rounded-xl border border-white/10 bg-[#0F1115] px-4 py-3 text-xs cursor-pointer">
               <div>
                 <div className="font-medium text-white">Arayüz & Bildirim Seslerini Sustur</div>
@@ -1331,9 +1377,11 @@ export function SettingsView() {
                 className="h-4 w-4 accent-emerald-500"
               />
             </label>
-          </div>
+            </div>
+          )}
 
-          <form
+          {tab === "JOURNAL" && (
+            <form
             onSubmit={handleSaveSecurity}
             className="rounded-2xl border border-white/10 bg-[#151821]/90 p-6 space-y-5"
           >
@@ -1474,77 +1522,77 @@ export function SettingsView() {
               </>
             )}
           </form>
+          )}
 
-          {/* Şifremi / Desenimi Unuttum -> Destek Talebi */}
-          <div className="rounded-2xl border border-white/10 bg-[#151821]/90 p-6 space-y-4">
-            <div className="flex items-center gap-2 text-amber-300">
-              <LifeBuoy className="h-4 w-4" />
-              <h3 className="text-sm font-semibold">
-                Şifreni veya Desenini mi Unuttun?
-              </h3>
-            </div>
-            <p className="text-xs text-gray-400">
-              Destek talebi (Ticket) oluşturduğunda yetkililer yalnızca kilidi
-              sıfırlayabilir. Günlük ve Düşüncelerim içindeki notlarını asla
-              göremezler.
-            </p>
-            <div className="space-y-2">
-              <textarea
-                value={ticketReason}
-                onChange={(e) => setTicketReason(e.target.value)}
-                placeholder="Talebini veya yaşadığın sorunu ayrıntılı olarak yaz..."
-                rows={4}
-                maxLength={4000}
-                className="w-full resize-y rounded-xl border border-white/10 bg-[#0F1115] px-3.5 py-2 text-xs text-white focus:outline-none"
-              />
-              <button
-                type="button"
-                disabled={!ticketReason.trim()}
-                onClick={() => {
-                  createSupportTicket(ticketReason);
-                  setTicketReason("");
-                }}
-                className="rounded-xl bg-amber-500/20 px-4 py-2 text-xs font-medium text-amber-200 hover:bg-amber-500/30 disabled:cursor-not-allowed disabled:opacity-50"
-              >
-                Destek Talebi Aç
-              </button>
-            </div>
-
-            {/* Kullanıcının Kendi Destek Talepleri Durumu */}
-            {supportTickets.length > 0 && (
-              <div className="mt-4 space-y-2 border-t border-white/10 pt-4">
-                <div className="text-[11px] font-semibold text-gray-300">
-                  Destek Taleplerin
-                </div>
-                {supportTickets.map((t) => (
-                  <div
-                    key={t.id}
-                    className="flex items-center justify-between rounded-xl border border-white/10 bg-[#0F1115] p-3 text-xs"
-                  >
-                    <div>
-                      <div className="font-medium text-white">{t.reason}</div>
-                      <div className="text-[10px] text-gray-400">
-                        {t.createdAt}
-                      </div>
-                    </div>
-                    <span
-                      className={`rounded-full px-2.5 py-0.5 text-[10px] font-semibold ${
-                        t.status === "OPEN"
-                          ? "bg-amber-500/20 text-amber-300"
-                          : "bg-emerald-500/20 text-emerald-300"
-                      }`}
-                    >
-                      {t.status === "OPEN"
-                        ? "Yetkili İnceliyor"
-                        : "Kilidin Sıfırlandı"}
-                    </span>
-                  </div>
-                ))}
+          {tab === "SUPPORT" && (
+            <div className="rounded-2xl border border-white/10 bg-[#151821]/90 p-6 space-y-4">
+              <div className="flex items-center gap-2 text-amber-300">
+                <LifeBuoy className="h-4 w-4" />
+                <h3 className="text-sm font-semibold">Destek Talebi Oluştur</h3>
               </div>
-            )}
-          </div>
+              <p className="text-xs text-gray-400">
+                Hesabın, uygulama veya yaşadığın başka bir sorun hakkında bize
+                yaz. Günlük notların destek ekibiyle paylaşılmaz.
+              </p>
+              <div className="space-y-2">
+                <textarea
+                  value={ticketReason}
+                  onChange={(e) => setTicketReason(e.target.value)}
+                  placeholder="Talebini veya yaşadığın sorunu ayrıntılı olarak yaz..."
+                  rows={4}
+                  maxLength={4000}
+                  className="w-full resize-y rounded-xl border border-white/10 bg-[#0F1115] px-3.5 py-2 text-xs text-white focus:outline-none"
+                />
+                <button
+                  type="button"
+                  disabled={!ticketReason.trim()}
+                  onClick={() => {
+                    createSupportTicket(ticketReason, "GENERAL");
+                    setTicketReason("");
+                  }}
+                  className="rounded-xl bg-amber-500/20 px-4 py-2 text-xs font-medium text-amber-200 hover:bg-amber-500/30 disabled:cursor-not-allowed disabled:opacity-50"
+                >
+                  Destek Talebi Aç
+                </button>
+              </div>
 
-          {!isGuest && (
+              {supportTickets.length > 0 && (
+                <div className="mt-4 space-y-2 border-t border-white/10 pt-4">
+                  <div className="text-[11px] font-semibold text-gray-300">
+                    Destek Taleplerin
+                  </div>
+                  {supportTickets.map((t) => (
+                    <div
+                      key={t.id}
+                      className="flex items-center justify-between rounded-xl border border-white/10 bg-[#0F1115] p-3 text-xs"
+                    >
+                      <div>
+                        <div className="font-medium text-white">{t.reason}</div>
+                        <div className="text-[10px] text-gray-400">
+                          {t.createdAt}
+                        </div>
+                      </div>
+                      <span
+                        className={`rounded-full px-2.5 py-0.5 text-[10px] font-semibold ${
+                          t.status === "OPEN"
+                            ? "bg-amber-500/20 text-amber-300"
+                            : "bg-emerald-500/20 text-emerald-300"
+                        }`}
+                      >
+                        {t.status === "OPEN"
+                          ? "Yetkili İnceliyor"
+                          : t.category === "JOURNAL_RESET"
+                            ? "Kilidin Sıfırlandı"
+                            : "Çözüldü"}
+                      </span>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </div>
+          )}
+
+          {tab === "ACCOUNT" && !isGuest && (
             <div className="rounded-2xl border border-rose-500/25 bg-rose-950/15 p-6 space-y-3">
               <h3 className="text-sm font-semibold text-rose-200">
                 Hesabı Kalıcı Olarak Sil

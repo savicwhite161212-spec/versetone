@@ -45,7 +45,6 @@ export function NicknameGateModal() {
     pendingGoogleUser,
     setPendingGoogleUser,
     enterAsGuest,
-    apiBaseUrl,
   } = useApp();
 
   const [mode, setMode] = useState<"REGISTER" | "LOGIN" | "GOOGLE_NICKNAME" | "FORGOT" | "VERIFY">(
@@ -201,8 +200,7 @@ export function NicknameGateModal() {
         }
 
         try {
-          const base = apiBaseUrl || "";
-          const res = await fetch(`${base}/api/auth/google`, {
+          const res = await fetch("/api/auth/google", {
             method: "POST",
             headers: { "Content-Type": "application/json" },
             body: JSON.stringify({ accessToken: response.access_token }),

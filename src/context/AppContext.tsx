@@ -629,6 +629,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     error?: string;
   } | null>(null);
   const desktopReturnHandledRef = useRef(false);
+  const [desktopHandoffRetryToken, setDesktopHandoffRetryToken] = useState(0);
   const restoredSessionRef = useRef(false);
 
   const [currentUser, setCurrentUser] =
@@ -1241,7 +1242,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       window.location.pathname + window.location.search
     );
 
-    fetch(`${activeApiUrl}/api/auth/google`, {
+    fetch("/api/auth/google", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ accessToken }),
@@ -2508,6 +2509,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       );
       setCurrentUser(found.profile);
       setCurrentEmail(cleanEmail);
+      setDesktopHandoffRetryToken((value) => value + 1);
       setIsGuest(false);
       setHasEnteredNickname(true);
       setShowNicknameModal(false);
@@ -2628,6 +2630,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
 
     setCurrentUser(profileToUse);
     setCurrentEmail(cleanEmail);
+    setDesktopHandoffRetryToken((value) => value + 1);
     setIsGuest(false);
     setHasEnteredNickname(true);
     setShowNicknameModal(false);
@@ -2775,11 +2778,20 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
           error?: string;
         };
         if (!response.ok || !result.ok || !result.deepLink) {
+          if (response.status === 401) {
+            desktopReturnHandledRef.current = false;
+            setShowNicknameModal(true);
+            showToast(
+              "Site oturumu doğrulanamadı. E-posta veya Google ile yeniden giriş yap; ardından uygulamaya aktarılacak."
+            );
+            return;
+          }
           throw new Error(result.error || "Uygulamaya giriş aktarılamadı.");
         }
         setDesktopHandoffLink(result.deepLink);
         clearReturnFlag();
       } catch (error) {
+        desktopReturnHandledRef.current = false;
         console.error("Masaüstü uygulamasına giriş aktarılamadı.", error);
         showToast(
           error instanceof Error
@@ -2789,7 +2801,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         clearReturnFlag();
       }
     })();
-  }, [isHydrated, isGuest, currentEmail]);
+  }, [isHydrated, isGuest, currentEmail, desktopHandoffRetryToken]);
 
   const markAllNotificationsRead = () => {
     setNotifications((prev) => prev.map((n) => ({ ...n, read: true })));
