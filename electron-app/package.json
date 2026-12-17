@@ -1,6 +1,6 @@
 {
   "name": "versetone-desktop",
-  "version": "1.0.10",
+  "version": "1.0.11",
   "description": "Versetone desktop application",
   "private": true,
   "author": "Versetone",
@@ -48,6 +48,10 @@
       {
         "from": "web-runtime",
         "to": "web-runtime"
+      },
+      {
+        "from": "web-runtime/node_modules",
+        "to": "web-runtime/node_modules"
       }
     ],
     "win": {
