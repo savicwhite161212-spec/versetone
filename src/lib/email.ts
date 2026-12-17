@@ -13,13 +13,13 @@ export async function sendVerificationEmail(email: string, code: string) {
       body: JSON.stringify({
         from,
         to: [email],
-        subject: "Satır Arası doğrulama kodu",
+        subject: "Versetone doğrulama kodu",
         html: `
-          <div style="font-family:Segoe UI,sans-serif;max-width:520px;margin:auto;padding:24px">
-            <h2>Satır Arası hesabı doğrulama</h2>
+          <div style="font-family:Arial,sans-serif;max-width:520px;margin:auto;padding:24px;color:#e5e7eb;background:#151821;border-radius:16px">
+            <h2 style="color:#a5b4fc">Versetone hesabı doğrulama</h2>
             <p>Doğrulama kodun:</p>
-            <div style="font-size:32px;font-weight:700;letter-spacing:8px">${code}</div>
-            <p>Bu kod 10 dakika boyunca geçerlidir.</p>
+            <div style="font-size:32px;font-weight:700;letter-spacing:8px;color:#fff">${code}</div>
+            <p style="color:#9ca3af">Bu kod 10 dakika boyunca geçerlidir.</p>
           </div>
         `,
       }),

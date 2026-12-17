@@ -1,11 +1,16 @@
 const path = require("node:path");
+const fs = require("node:fs/promises");
 const {
   app,
   BrowserWindow,
   desktopCapturer,
+  globalShortcut,
   ipcMain,
+  Menu,
+  safeStorage,
   session,
   shell,
+  Tray,
 } = require("electron");
 const { autoUpdater } = require("electron-updater");
 
@@ -16,12 +21,15 @@ const isDevelopment = !app.isPackaged;
 
 let mainWindow;
 let pickerWindow;
+let appTray;
 let pendingSourceSelection;
 let availableSources = new Map();
 let mainPageLoaded = false;
 let pendingAuthHandoff;
 let queuedAuthDeepLink;
 let updateState = { status: "idle", percent: 0 };
+let isQuitting = false;
+const registeredGlobalShortcuts = new Set();
 
 const hasSingleInstanceLock = app.requestSingleInstanceLock();
 if (!hasSingleInstanceLock) {
@@ -32,11 +40,7 @@ if (!hasSingleInstanceLock) {
       argument.startsWith("versetone://")
     );
     if (deepLink) handleAuthDeepLink(deepLink);
-    if (mainWindow && !mainWindow.isDestroyed()) {
-      if (mainWindow.isMinimized()) mainWindow.restore();
-      mainWindow.show();
-      mainWindow.focus();
-    }
+    showMainWindow();
   });
   app.on("open-url", (event, url) => {
     event.preventDefault();
@@ -105,6 +109,34 @@ function configureWebContents(contents, { allowGoogleLoginPopup = false } = {}) 
   });
 }
 
+function showMainWindow() {
+  if (!mainWindow || mainWindow.isDestroyed()) createMainWindow();
+  if (mainWindow.isMinimized()) mainWindow.restore();
+  mainWindow.show();
+  mainWindow.focus();
+}
+
+function createSystemTray() {
+  if (process.platform !== "win32" || appTray) return;
+  appTray = new Tray(APP_ICON);
+  appTray.setToolTip("Versetone");
+  appTray.setContextMenu(
+    Menu.buildFromTemplate([
+      { label: "Versetone'u Aç", click: showMainWindow },
+      { type: "separator" },
+      {
+        label: "Çıkış",
+        click: () => {
+          isQuitting = true;
+          app.quit();
+        },
+      },
+    ])
+  );
+  appTray.on("click", showMainWindow);
+  appTray.on("double-click", showMainWindow);
+}
+
 function deliverAuthHandoff(result) {
   pendingAuthHandoff = result;
   if (mainPageLoaded && mainWindow && !mainWindow.isDestroyed()) {
@@ -124,9 +156,7 @@ async function handleAuthDeepLink(rawUrl) {
     const url = new URL(rawUrl);
     if (url.protocol !== "versetone:") return;
     if (url.hostname === "open") {
-      if (!mainWindow || mainWindow.isDestroyed()) createMainWindow();
-      mainWindow.show();
-      mainWindow.focus();
+      showMainWindow();
       return;
     }
     if (url.hostname !== "auth") return;
@@ -343,6 +373,12 @@ function createMainWindow() {
     console.error(`Versetone yüklenemedi (${code}): ${description}`);
     void mainWindow.loadFile(path.join(__dirname, "offline.html"));
   });
+  mainWindow.on("close", (event) => {
+    if (process.platform === "win32" && !isQuitting) {
+      event.preventDefault();
+      mainWindow.hide();
+    }
+  });
   mainWindow.on("closed", () => {
     mainWindow = null;
     if (pickerWindow && !pickerWindow.isDestroyed()) pickerWindow.close();
@@ -400,7 +436,156 @@ function isTrustedUpdateRequest(event) {
   );
 }
 
+function toElectronAccelerator(combo) {
+  if (typeof combo !== "string") return null;
+  const parts = combo.split("+").map((part) => part.trim());
+  if (parts.length < 2 || parts.some((part) => !part)) return null;
+
+  const modifiers = new Map([
+    ["ctrl", "Control"],
+    ["control", "Control"],
+    ["alt", "Alt"],
+    ["shift", "Shift"],
+    ["meta", "Super"],
+    ["super", "Super"],
+  ]);
+  const keyAliases = new Map([
+    ["space", "Space"],
+    ["arrowleft", "Left"],
+    ["arrowright", "Right"],
+    ["arrowup", "Up"],
+    ["arrowdown", "Down"],
+    ["escape", "Esc"],
+    ["enter", "Return"],
+    ["delete", "Delete"],
+    ["backspace", "Backspace"],
+    ["insert", "Insert"],
+    ["pageup", "PageUp"],
+    ["pagedown", "PageDown"],
+    ["home", "Home"],
+    ["end", "End"],
+    ["tab", "Tab"],
+    ["capslock", "Capslock"],
+    ["numlock", "Numlock"],
+    ["scrolllock", "Scrolllock"],
+    ["pause", "Pause"],
+    ["printscreen", "PrintScreen"],
+  ]);
+  const acceleratorModifiers = [];
+  let acceleratorKey = null;
+
+  for (const part of parts) {
+    const modifier = modifiers.get(part.toLowerCase());
+    if (modifier) {
+      if (!acceleratorModifiers.includes(modifier)) {
+        acceleratorModifiers.push(modifier);
+      }
+      continue;
+    }
+    const key =
+      keyAliases.get(part.toLowerCase()) ||
+      (/^[a-z0-9]$/i.test(part) ? part.toUpperCase() : null) ||
+      (/^F(?:[1-9]|1[0-9]|2[0-4])$/i.test(part) ? part.toUpperCase() : null);
+    if (!key || acceleratorKey) return null;
+    acceleratorKey = key;
+  }
+
+  if (acceleratorModifiers.length === 0 || !acceleratorKey) return null;
+  const normalized = [...acceleratorModifiers, acceleratorKey].join("+");
+  if (["Alt+Tab", "Alt+F4", "Control+Alt+Delete"].includes(normalized)) {
+    return null;
+  }
+  return normalized;
+}
+
+function registerGlobalShortcuts(event, shortcuts) {
+  if (!isTrustedUpdateRequest(event)) {
+    throw new Error("Küresel kısayol isteği reddedildi.");
+  }
+  for (const accelerator of registeredGlobalShortcuts) {
+    globalShortcut.unregister(accelerator);
+  }
+  registeredGlobalShortcuts.clear();
+
+  const shortcutActions = {
+    playPause: "PLAY_PAUSE",
+    nextTrack: "NEXT_TRACK",
+    prevTrack: "PREV_TRACK",
+    toggleMute: "MUTE",
+    toggleDeafen: "DEAFEN",
+  };
+  if (!shortcuts || typeof shortcuts !== "object" || Array.isArray(shortcuts)) {
+    return { failed: [] };
+  }
+
+  const used = new Set();
+  const failed = [];
+  for (const [setting, action] of Object.entries(shortcutActions)) {
+    const accelerator = toElectronAccelerator(shortcuts[setting]);
+    if (!accelerator || used.has(accelerator)) {
+      if (shortcuts[setting]) failed.push(setting);
+      continue;
+    }
+    used.add(accelerator);
+    try {
+      if (
+        globalShortcut.register(accelerator, () => {
+          if (mainWindow && !mainWindow.isDestroyed()) {
+            mainWindow.webContents.send("versetone:global-shortcut", action);
+          }
+        })
+      ) {
+        registeredGlobalShortcuts.add(accelerator);
+      } else {
+        failed.push(setting);
+      }
+    } catch (error) {
+      console.error(`Küresel kısayol kaydedilemedi: ${setting}`, error);
+      failed.push(setting);
+    }
+  }
+  return { failed };
+}
+
+async function saveServerBackup(event, backup) {
+  if (!isTrustedUpdateRequest(event)) {
+    throw new Error("Sunucu yedeği kaydetme isteği reddedildi.");
+  }
+  if (
+    !backup ||
+    typeof backup !== "object" ||
+    backup.version !== 1 ||
+    !backup.account?.email
+  ) {
+    throw new Error("Sunucu yedeği biçimi geçersiz.");
+  }
+  if (!safeStorage.isEncryptionAvailable()) {
+    throw new Error("Bu bilgisayarda şifreli yedekleme kullanılamıyor.");
+  }
+
+  const serialized = JSON.stringify(backup);
+  if (Buffer.byteLength(serialized, "utf8") > 15 * 1024 * 1024) {
+    throw new Error("Sunucu yedeği boyut sınırını aşıyor.");
+  }
+
+  const backupPath = path.join(app.getPath("userData"), "server-data-backup.enc");
+  const tempPath = `${backupPath}.tmp`;
+  await fs.mkdir(path.dirname(backupPath), { recursive: true });
+  await fs.writeFile(tempPath, safeStorage.encryptString(serialized), {
+    mode: 0o600,
+  });
+  await fs.rename(tempPath, backupPath);
+  return true;
+}
+
 function registerUpdateHandlers() {
+  ipcMain.handle("versetone:save-server-backup", (event, backup) =>
+    saveServerBackup(event, backup)
+  );
+  ipcMain.handle("versetone:set-global-shortcuts", (event, shortcuts) =>
+    registerGlobalShortcuts(event, shortcuts)
+  );
+
   ipcMain.handle("versetone:get-update-state", (event) => {
     if (!isTrustedUpdateRequest(event)) {
       throw new Error("Güncelleme bilgisine erişim reddedildi.");
@@ -470,6 +655,7 @@ function configureAutoUpdates() {
 app.whenReady().then(() => {
   if (!hasSingleInstanceLock) return;
   app.setAsDefaultProtocolClient("versetone");
+  createSystemTray();
   ipcMain.handle("versetone:minimize-window", (event) => {
     if (event.sender !== mainWindow?.webContents) return;
     mainWindow.minimize();
@@ -505,6 +691,12 @@ app.whenReady().then(() => {
 
 app.on("window-all-closed", () => {
   if (process.platform !== "darwin") app.quit();
+});
+
+app.on("before-quit", () => {
+  isQuitting = true;
+  globalShortcut.unregisterAll();
+  registeredGlobalShortcuts.clear();
 });
 
 app.on("web-contents-created", (_event, contents) => {

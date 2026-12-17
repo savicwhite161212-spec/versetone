@@ -46,6 +46,17 @@ if (!isScreenPicker) {
       };
     },
     installUpdate: () => ipcRenderer.invoke("versetone:install-update"),
+    saveServerBackup: (backup) =>
+      ipcRenderer.invoke("versetone:save-server-backup", backup),
+    setGlobalShortcuts: (shortcuts) =>
+      ipcRenderer.invoke("versetone:set-global-shortcuts", shortcuts),
+    onGlobalShortcut: (callback) => {
+      const listener = (_event, action) => callback(action);
+      ipcRenderer.on("versetone:global-shortcut", listener);
+      return () => {
+        ipcRenderer.removeListener("versetone:global-shortcut", listener);
+      };
+    },
   });
 }
 

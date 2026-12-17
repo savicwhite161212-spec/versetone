@@ -10,7 +10,7 @@ import {
 } from "@/lib/kvStore";
 import { emitRealtimeEvent } from "@/lib/realtimeBus";
 import { checkRateLimit, rateLimitResponse } from "@/lib/security";
-import { normalizeNickname } from "@/lib/nickname";
+import { getNicknameValidationErrors, normalizeNickname } from "@/lib/nickname";
 
 type AnyItem = { id?: string; [k: string]: unknown };
 
@@ -188,6 +188,18 @@ export async function POST(req: Request) {
             normalizeNickname(profile.nickname)
         );
       });
+      const invalidNickname = changedProfiles.find(
+        (profile) => getNicknameValidationErrors(profile.nickname).length > 0
+      );
+      if (invalidNickname) {
+        return NextResponse.json(
+          {
+            ok: false,
+            error: getNicknameValidationErrors(invalidNickname.nickname)[0],
+          },
+          { status: 400 }
+        );
+      }
       const reservedNames = new Map<string, string>();
       for (const profile of changedProfiles) {
         const normalized = normalizeNickname(String(profile.nickname));

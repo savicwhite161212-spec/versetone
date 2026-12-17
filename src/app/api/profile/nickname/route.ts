@@ -6,7 +6,10 @@ import {
   kvSetJson,
   kvSetJsonIfAbsent,
 } from "@/lib/kvStore";
-import { normalizeNickname } from "@/lib/nickname";
+import {
+  getNicknameValidationErrors,
+  normalizeNickname,
+} from "@/lib/nickname";
 import { readSessionFromRequest } from "@/lib/security";
 
 type StoredProfile = {
@@ -35,17 +38,10 @@ export async function POST(req: Request) {
   try {
     const body = (await req.json()) as { nickname?: string };
     const nickname = String(body.nickname || "").trim();
-    if (
-      nickname.length < 3 ||
-      nickname.length > 20 ||
-      !/^[A-Za-z0-9ğüşiöçĞÜŞİÖÇ._]+$/.test(nickname)
-    ) {
+    const nicknameErrors = getNicknameValidationErrors(nickname);
+    if (nicknameErrors.length > 0) {
       return NextResponse.json(
-        {
-          ok: false,
-          error:
-            "Nickname 3-20 karakter olmalı ve yalnızca harf, rakam, nokta veya alt çizgi içermeli.",
-        },
+        { ok: false, error: nicknameErrors[0] },
         { status: 400 }
       );
     }

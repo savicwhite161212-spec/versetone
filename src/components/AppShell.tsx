@@ -22,6 +22,7 @@ import { VoiceCallPanel } from "./VoiceCallPanel";
 import { AdminPanelView } from "./AdminPanelView";
 import { PlaylistsView } from "./PlaylistsView";
 import { NotificationsView } from "./NotificationsView";
+import { ServerBackupSync } from "./ServerBackupSync";
 
 export function AppShell() {
   const {
@@ -199,6 +200,7 @@ export function AppShell() {
           </div>
         )}
         <HamburgerDrawer />
+        <ServerBackupSync />
         <VoiceCallPanel />
 
         {activeSection === "FEED" && (

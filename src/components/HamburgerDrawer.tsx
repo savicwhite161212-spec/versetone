@@ -220,11 +220,10 @@ export function HamburgerDrawer() {
 
         <div
           className={`pointer-events-auto flex min-w-0 items-center gap-1.5 ${
-            isDesktopApp ? "mr-28" : "mr-12"
+            isDesktopApp ? "mr-32" : "mr-12"
           }`}
           style={isDesktopApp ? ({ WebkitAppRegion: "no-drag" } as React.CSSProperties) : undefined}
         >
-          <DesktopUpdateButton />
           {activeSection === "FEED" && (
             <>
               <button
@@ -319,6 +318,15 @@ export function HamburgerDrawer() {
         )}
       </header>
 
+      {isDesktopApp && (
+        <div
+          className="pointer-events-none fixed right-2 top-11 z-40"
+          style={{ WebkitAppRegion: "no-drag" } as React.CSSProperties}
+        >
+          <DesktopUpdateButton />
+        </div>
+      )}
+
       {/* Çekmece Backdrop */}
       {drawerOpen && (
         <div
@@ -329,7 +337,9 @@ export function HamburgerDrawer() {
 
       {/* Sol Çekmece Menü */}
       <aside
-        className={`drawer-sidebar fixed top-0 left-0 z-50 flex h-[100dvh] max-h-[100dvh] w-72 flex-col justify-between overflow-hidden border-r border-white/10 bg-[#12151D] p-3 shadow-2xl transition-transform duration-300 ${
+        className={`drawer-sidebar fixed top-0 left-0 z-50 flex h-[100dvh] max-h-[100dvh] ${
+          isDesktopApp ? "w-80" : "w-72"
+        } flex-col justify-between overflow-hidden border-r border-white/10 bg-[#12151D] p-3 shadow-2xl transition-transform duration-300 ${
           drawerOpen ? "translate-x-0" : "-translate-x-full"
         }`}
       >

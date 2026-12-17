@@ -28,6 +28,15 @@ interface VersetoneDesktopApi {
     }) => void
   ) => () => void;
   installUpdate: () => Promise<boolean>;
+  saveServerBackup: (backup: unknown) => Promise<boolean>;
+  setGlobalShortcuts: (
+    shortcuts: Record<string, string>
+  ) => Promise<{ failed: string[] }>;
+  onGlobalShortcut: (
+    callback: (
+      action: "PLAY_PAUSE" | "NEXT_TRACK" | "PREV_TRACK" | "MUTE" | "DEAFEN"
+    ) => void
+  ) => () => void;
   getDisplaySources: () => Promise<Array<{
     id: string;
     name: string;

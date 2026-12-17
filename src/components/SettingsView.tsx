@@ -18,7 +18,6 @@ import {
   Moon,
   Monitor,
   Keyboard,
-  Download,
 } from "lucide-react";
 import { useApp } from "@/context/AppContext";
 import { useTextHistory } from "@/hooks/useTextHistory";
@@ -79,7 +78,7 @@ export function SettingsView() {
   >(null);
 
   const [tab, setTab] = useState<
-    "PROFILE" | "APPEARANCE" | "MUSIC" | "SHORTCUTS" | "SECURITY" | "SAVED" | "LIKED" | "BACKUP"
+    "PROFILE" | "APPEARANCE" | "MUSIC" | "SHORTCUTS" | "SECURITY" | "SAVED" | "LIKED"
   >("PROFILE");
 
   React.useEffect(() => {
@@ -92,7 +91,6 @@ export function SettingsView() {
       security: "SECURITY",
       saved: "SAVED",
       liked: "LIKED",
-      backup: "BACKUP",
     };
     const mapped = activeSubTab ? slugMap[activeSubTab] : undefined;
     setTab(mapped || "PROFILE");
@@ -413,32 +411,6 @@ export function SettingsView() {
 
   const savedPosts = posts.filter((p) => savedPostIds.includes(p.id));
   const likedPosts = posts.filter((p) => p.likes.includes(currentUser.id));
-  const downloadLocalBackup = () => {
-    try {
-      const data: Record<string, string> = {};
-      for (let index = 0; index < localStorage.length; index += 1) {
-        const key = localStorage.key(index);
-        if (!key || !key.startsWith("satir_arasi_") || key.includes("accounts")) continue;
-        const value = localStorage.getItem(key);
-        if (value !== null) data[key] = value;
-      }
-      const blob = new Blob(
-        [JSON.stringify({ version: 1, exportedAt: new Date().toISOString(), data }, null, 2)],
-        { type: "application/json" }
-      );
-      const url = URL.createObjectURL(blob);
-      const anchor = document.createElement("a");
-      anchor.href = url;
-      anchor.download = `versetone-yedek-${new Date().toISOString().slice(0, 10)}.json`;
-      anchor.click();
-      URL.revokeObjectURL(url);
-      showToast("Yerel yedek indirildi.");
-    } catch (error) {
-      console.error("Yerel yedek oluşturulamadı.", error);
-      showToast("Yedek oluşturulamadı. Tarayıcı depolama iznini kontrol edin.");
-    }
-  };
-
   const tabs = [
     { id: "PROFILE", label: "Profil & Alıntı", icon: <User className="h-3.5 w-3.5" /> },
     { id: "APPEARANCE", label: "Akış Arka Planı", icon: <ImageIcon className="h-3.5 w-3.5" /> },
@@ -447,7 +419,6 @@ export function SettingsView() {
     { id: "SECURITY", label: "Günlük Kilidi & Destek", icon: <Lock className="h-3.5 w-3.5" /> },
     { id: "SAVED", label: `Kaydettiklerim (${savedPosts.length})`, icon: <Bookmark className="h-3.5 w-3.5" /> },
     { id: "LIKED", label: `Beğendiklerim (${likedPosts.length})`, icon: <Heart className="h-3.5 w-3.5" /> },
-    { id: "BACKUP", label: "Yerel Yedek", icon: <Download className="h-3.5 w-3.5" /> },
   ] as const;
 
   return (
@@ -469,7 +440,6 @@ export function SettingsView() {
                 SECURITY: "security",
                 SAVED: "saved",
                 LIKED: "liked",
-                BACKUP: "backup",
               };
               setActiveSubTab(slugMap[t.id]);
             }}
@@ -1098,7 +1068,7 @@ export function SettingsView() {
               </button>
             </div>
             <p className="text-[11px] text-gray-400">
-              Site açıkken kullanmak istediğin tuş kombinasyonunu değiştirmek için ilgili kutuya tıklayıp yeni tuşlara basabilirsin. Not: Tarayıcı güvenlik kısıtlamaları nedeniyle başka bir uygulama (alttab) üzerindeyken yalnızca klavyedeki donanımsal{" "}
+              Uygulamada bu kısayollar başka bir pencereye geçince de çalışır. En az bir değiştirici tuş (Ctrl, Alt, Shift veya Meta) kullan. Web sitesinde tarayıcı güvenlik kısıtlamaları nedeniyle özel kısayollar yalnızca site açıkken kullanılabilir; başka uygulamalarda yalnızca klavyedeki donanımsal{" "}
               <strong className="text-gray-200">Medya Tuşları (⏯ ⏭ ⏮)</strong> çalışır; özel tuş kombinasyonları sekme odağındayken çalışır.
             </p>
             <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
@@ -1124,10 +1094,20 @@ export function SettingsView() {
                       if (["Control", "Alt", "Shift", "Meta"].includes(e.key)) {
                         return;
                       }
+                      if (
+                        !e.ctrlKey &&
+                        !e.altKey &&
+                        !e.shiftKey &&
+                        !e.metaKey
+                      ) {
+                        showToast("Global kısayol için en az bir değiştirici tuş kullan.");
+                        return;
+                      }
                       const parts: string[] = [];
                       if (e.ctrlKey) parts.push("Ctrl");
                       if (e.altKey) parts.push("Alt");
                       if (e.shiftKey) parts.push("Shift");
+                      if (e.metaKey) parts.push("Meta");
                       const keyLabel =
                         e.code === "Space"
                           ? "Space"
@@ -1624,25 +1604,7 @@ export function SettingsView() {
         </div>
       )}
 
-      {tab === "BACKUP" && (
-        <section className="space-y-4 rounded-2xl border border-white/10 bg-[#151821]/90 p-6">
-          <div>
-            <h2 className="text-sm font-semibold text-white">Bilgisayara yerel yedek</h2>
-            <p className="mt-2 text-xs leading-relaxed text-gray-400">
-              Bu tarayıcıda saklanan Versetone verilerini JSON dosyası olarak indirir.
-              Hesap giriş bilgileri yedeğe eklenmez. Sunucudaki veriler bu dosyaya dahil değildir.
-            </p>
-          </div>
-          <button
-            type="button"
-            onClick={downloadLocalBackup}
-            className="inline-flex items-center gap-2 rounded-xl bg-indigo-600 px-4 py-2.5 text-xs font-semibold text-white hover:bg-indigo-500"
-          >
-            <Download className="h-4 w-4" />
-            Yedeği indir
-          </button>
-        </section>
-      )}
+
 
       {showTwoFactorDialog && (
         <div className="fixed inset-0 z-[70] flex items-center justify-center bg-black/70 p-4 backdrop-blur-sm">

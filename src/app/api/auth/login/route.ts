@@ -27,12 +27,18 @@ export async function POST(req: Request) {
     const account = await kvGetJson<{
       email: string;
       password: string;
+      authProvider?: "email" | "google";
       profile: { id?: string };
       twoFactorEnabled?: boolean;
       emailVerified?: boolean;
     }>(`accounts:${cleanEmail}`);
 
-    if (!account || account.password !== password) {
+    if (
+      !account ||
+      account.authProvider === "google" ||
+      account.password === "__google_oauth__" ||
+      account.password !== password
+    ) {
       return NextResponse.json(
         { ok: false, error: "E-posta veya şifre hatalı." },
         { status: 401 }

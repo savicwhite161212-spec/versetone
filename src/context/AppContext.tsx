@@ -39,6 +39,7 @@ import {
   SEED_USERS,
 } from "@/lib/mockData";
 import { audioEngine } from "@/lib/audioEngine";
+import { getNicknameValidationErrors, normalizeNickname } from "@/lib/nickname";
 import {
   extractSpotifyTrackId,
   extractYouTubeId,
@@ -71,7 +72,8 @@ interface AppContextValue {
   registerAccount: (
     email: string,
     password: string,
-    nickname: string
+    nickname: string,
+    legalConsent: { termsAccepted: boolean; privacyAccepted: boolean }
   ) => Promise<{ ok: boolean; error?: string }>;
   loginAccount: (
     email: string,
@@ -80,12 +82,24 @@ interface AppContextValue {
   loginWithGoogle: (
     email: string,
     nickname: string,
-    picture?: string
+    picture?: string,
+    googleAccessToken?: string,
+    legalConsent?: { termsAccepted: boolean; privacyAccepted: boolean }
   ) => Promise<{ ok: boolean; error?: string }>;
   hasGoogleAccount: (email: string) => boolean;
-  pendingGoogleUser: { email: string; name?: string; picture?: string } | null;
+  pendingGoogleUser: {
+    email: string;
+    name?: string;
+    picture?: string;
+    accessToken?: string;
+  } | null;
   setPendingGoogleUser: (
-    u: { email: string; name?: string; picture?: string } | null
+    u: {
+      email: string;
+      name?: string;
+      picture?: string;
+      accessToken?: string;
+    } | null
   ) => void;
   logout: () => void;
   enterAsGuest: () => void;
@@ -1203,6 +1217,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     email: string;
     name?: string;
     picture?: string;
+    accessToken?: string;
   } | null>(null);
   const configuredApiUrl = process.env.NEXT_PUBLIC_API_URL || "";
   const fallbackApiUrl = configuredApiUrl.includes(".deno.") ? "" : configuredApiUrl;
@@ -1292,6 +1307,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
               email: cleanEmail,
               name: data.name,
               picture: data.picture,
+              accessToken,
             });
             setShowNicknameModal(true);
           }
@@ -2333,7 +2349,8 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   const registerAccount = async (
     email: string,
     password: string,
-    nickname: string
+    nickname: string,
+    legalConsent: { termsAccepted: boolean; privacyAccepted: boolean }
   ): Promise<{ ok: boolean; error?: string }> => {
     const cleanEmail = email.trim().toLowerCase();
     const cleanNick = nickname.trim();
@@ -2349,14 +2366,17 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     if (!cleanNick) {
       return { ok: false, error: "Görünecek bir nickname belirlemelisin." };
     }
-    if (
-      cleanNick.length < 3 ||
-      cleanNick.length > 20 ||
-      !/^[A-Za-z0-9ğüşiöçĞÜŞİÖÇ._]+$/.test(cleanNick)
-    ) {
+    const nicknameErrors = getNicknameValidationErrors(cleanNick);
+    if (nicknameErrors.length > 0) {
       return {
         ok: false,
-        error: "Nickname 3-20 karakter olmalı ve yalnızca harf, rakam, nokta veya alt çizgi içermeli.",
+        error: nicknameErrors[0],
+      };
+    }
+    if (!legalConsent.termsAccepted || !legalConsent.privacyAccepted) {
+      return {
+        ok: false,
+        error: "Kullanım koşulları ve gizlilik bildirimini kabul etmelisin.",
       };
     }
 
@@ -2381,8 +2401,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     if (
       registeredProfiles.some(
         (profile) =>
-          profile.nickname.trim().normalize("NFKC").toLocaleLowerCase("tr-TR") ===
-          cleanNick.normalize("NFKC").toLocaleLowerCase("tr-TR")
+            normalizeNickname(profile.nickname) === normalizeNickname(cleanNick)
       )
     ) {
       return { ok: false, error: "Bu nickname zaten kullanımda." };
@@ -2393,7 +2412,12 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       response = await fetch("/api/auth/register", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ email: cleanEmail, password, profile: newProfile }),
+        body: JSON.stringify({
+          email: cleanEmail,
+          password,
+          profile: newProfile,
+          legalConsent,
+        }),
       });
     } catch {
       return { ok: false, error: "Sunucuya bağlanılamadı. Daha sonra tekrar dene." };
@@ -2502,7 +2526,9 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   const loginWithGoogle = async (
     email: string,
     nickname: string,
-    picture?: string
+    picture?: string,
+    googleAccessToken?: string,
+    legalConsent?: { termsAccepted: boolean; privacyAccepted: boolean }
   ): Promise<{ ok: boolean; error?: string }> => {
     const cleanEmail = email.trim().toLowerCase();
     const cleanNick = nickname.trim();
@@ -2516,18 +2542,28 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       (p) => p.email?.toLowerCase() === cleanEmail
     );
     const existingProfile = existingLocal?.profile || existingRemote;
-    if (!existingProfile && !cleanNick) {
-      return { ok: false, error: "Google hesabın için görünecek bir nickname gir." };
-    }
-    if (
-      !existingProfile &&
-      registeredProfiles.some(
-        (profile) =>
-          profile.nickname.trim().normalize("NFKC").toLocaleLowerCase("tr-TR") ===
-          cleanNick.normalize("NFKC").toLocaleLowerCase("tr-TR")
-      )
-    ) {
-      return { ok: false, error: "Bu nickname zaten kullanımda." };
+    if (!existingProfile) {
+      const nicknameErrors = getNicknameValidationErrors(cleanNick);
+      if (nicknameErrors.length > 0) {
+        return { ok: false, error: nicknameErrors[0] };
+      }
+      if (!googleAccessToken) {
+        return { ok: false, error: "Google hesabını yeniden doğrulaman gerekiyor." };
+      }
+      if (!legalConsent?.termsAccepted || !legalConsent.privacyAccepted) {
+        return {
+          ok: false,
+          error: "Kullanım koşulları ve gizlilik bildirimini kabul etmelisin.",
+        };
+      }
+      if (
+        registeredProfiles.some(
+          (profile) =>
+            normalizeNickname(profile.nickname) === normalizeNickname(cleanNick)
+        )
+      ) {
+        return { ok: false, error: "Bu nickname zaten kullanımda." };
+      }
     }
 
     const profileToUse: UserProfile = existingProfile
@@ -2554,7 +2590,9 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
           body: JSON.stringify({
             email: cleanEmail,
             password: "__google_oauth__",
+            googleAccessToken,
             profile: profileToUse,
+            legalConsent,
           }),
         });
       } catch {
@@ -2803,15 +2841,11 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     nickname: string
   ): Promise<{ ok: boolean; error?: string }> => {
     const cleanNickname = nickname.trim();
-    if (
-      cleanNickname.length < 3 ||
-      cleanNickname.length > 20 ||
-      !/^[A-Za-z0-9ğüşiöçĞÜŞİÖÇ._]+$/.test(cleanNickname)
-    ) {
+    const nicknameErrors = getNicknameValidationErrors(cleanNickname);
+    if (nicknameErrors.length > 0) {
       return {
         ok: false,
-        error:
-          "Nickname 3-20 karakter olmalı ve yalnızca harf, rakam, nokta veya alt çizgi içermeli.",
+        error: nicknameErrors[0],
       };
     }
     if (isGuest || !currentEmail) {
@@ -6342,6 +6376,39 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     prevGlobalTrack: () => prevGlobalTrack(),
   };
 
+  const shortcutToastRef = useRef(showToast);
+  useEffect(() => {
+    shortcutToastRef.current = showToast;
+  }, [showToast]);
+
+  useEffect(() => {
+    const desktop = window.versetoneDesktop;
+    if (!desktop?.setGlobalShortcuts) return;
+    void desktop
+      .setGlobalShortcuts(mediaShortcuts)
+      .then(({ failed }) => {
+        if (failed.length > 0) {
+          console.warn("Bazı küresel kısayollar başka uygulamalar tarafından kullanılıyor.", failed);
+          const labels: Record<string, string> = {
+            playPause: "Oynat / duraklat",
+            nextTrack: "Sonraki şarkı",
+            prevTrack: "Önceki şarkı",
+            toggleMute: "Mikrofon",
+            toggleDeafen: "Sağırlaştır",
+          };
+          shortcutToastRef.current(
+            `Bazı global kısayollar kaydedilemedi: ${failed
+              .map((setting) => labels[setting] || setting)
+              .join(", ")}. Ctrl, Alt, Shift veya Meta içeren farklı bir kombinasyon seç.`
+          );
+        }
+      })
+      .catch((error) => {
+        console.error("Küresel kısayollar kaydedilemedi.", error);
+        shortcutToastRef.current("Global kısayollar kaydedilemedi.");
+      });
+  }, [mediaShortcuts]);
+
   useEffect(() => {
     if (typeof window === "undefined") return;
     const matchesCombo = (e: KeyboardEvent, combo: string): boolean => {
@@ -6350,11 +6417,17 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       const needCtrl = parts.includes("ctrl") || parts.includes("control");
       const needAlt = parts.includes("alt");
       const needShift = parts.includes("shift");
+      const needMeta = parts.includes("meta") || parts.includes("super");
       const mainKey = parts.find(
-        (p) => !["ctrl", "control", "alt", "shift"].includes(p)
+        (p) => !["ctrl", "control", "alt", "shift", "meta", "super"].includes(p)
       );
       if (!mainKey) return false;
-      if (e.ctrlKey !== needCtrl || e.altKey !== needAlt || e.shiftKey !== needShift) {
+      if (
+        e.ctrlKey !== needCtrl ||
+        e.altKey !== needAlt ||
+        e.shiftKey !== needShift ||
+        e.metaKey !== needMeta
+      ) {
         return false;
       }
       const ek = e.key.toLowerCase();
@@ -6367,6 +6440,32 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         ec === `key${mainKey}` ||
         (mainKey === "space" && e.code === "Space")
       );
+    };
+
+    const executeShortcut = (
+      action: "PLAY_PAUSE" | "NEXT_TRACK" | "PREV_TRACK" | "MUTE" | "DEAFEN"
+    ) => {
+      if (action === "MUTE" || action === "DEAFEN") {
+        window.dispatchEvent(
+          new CustomEvent("satir_arasi_voice_shortcut", {
+            detail: { action },
+          })
+        );
+        return;
+      }
+
+      const act = shortcutActionsRef.current;
+      if (!act.hasRoom && !act.hasGlobal) return;
+      if (action === "PLAY_PAUSE") {
+        if (act.hasRoom) act.toggleRoomPlay();
+        else act.toggleGlobalPlay();
+      } else if (action === "NEXT_TRACK") {
+        if (act.hasRoom) act.skipRoomTrack();
+        else act.nextGlobalTrack();
+      } else if (action === "PREV_TRACK") {
+        if (act.hasRoom) act.prevRoomTrack();
+        else act.prevGlobalTrack();
+      }
     };
 
     const onKeyDown = (e: KeyboardEvent) => {
@@ -6383,20 +6482,12 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
 
       if (matchesCombo(e, sc.toggleMute) && (!isTyping || hasModifier)) {
         e.preventDefault();
-        window.dispatchEvent(
-          new CustomEvent("satir_arasi_voice_shortcut", {
-            detail: { action: "MUTE" },
-          })
-        );
+        executeShortcut("MUTE");
         return;
       }
       if (matchesCombo(e, sc.toggleDeafen) && (!isTyping || hasModifier)) {
         e.preventDefault();
-        window.dispatchEvent(
-          new CustomEvent("satir_arasi_voice_shortcut", {
-            detail: { action: "DEAFEN" },
-          })
-        );
+        executeShortcut("DEAFEN");
         return;
       }
 
@@ -6426,22 +6517,24 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
 
       if (hitPlay) {
         e.preventDefault();
-        if (act.hasRoom) act.toggleRoomPlay();
-        else act.toggleGlobalPlay();
+        executeShortcut("PLAY_PAUSE");
       } else if (hitNext) {
         e.preventDefault();
-        if (act.hasRoom) act.skipRoomTrack();
-        else act.nextGlobalTrack();
+        executeShortcut("NEXT_TRACK");
       } else if (hitPrev) {
         e.preventDefault();
-        if (act.hasRoom) act.prevRoomTrack();
-        else act.prevGlobalTrack();
+        executeShortcut("PREV_TRACK");
       }
     };
     window.addEventListener("keydown", onKeyDown);
-  
+    const unsubscribeGlobal = window.versetoneDesktop?.onGlobalShortcut(
+      executeShortcut
+    );
 
-  return () => window.removeEventListener("keydown", onKeyDown);
+    return () => {
+      window.removeEventListener("keydown", onKeyDown);
+      unsubscribeGlobal?.();
+    };
   }, []);
 
   const createCommunityRoom = (cfg: {

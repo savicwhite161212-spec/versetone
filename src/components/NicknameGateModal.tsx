@@ -3,6 +3,8 @@
 import React, { useEffect, useState, useSyncExternalStore } from "react";
 import { Sparkles, ArrowRight, Eye, LogIn, UserPlus, X } from "lucide-react";
 import { NICKNAME_PLACEHOLDERS } from "@/lib/constants";
+import { getNicknameValidationErrors } from "@/lib/nickname";
+import { LEGAL_DOCUMENT_VERSION } from "@/lib/legal";
 import { useApp } from "@/context/AppContext";
 
 const subscribeToNoDesktopEvents = () => () => {};
@@ -50,6 +52,12 @@ export function NicknameGateModal() {
   const [password, setPassword] = useState("");
   const [nickname, setNickname] = useState("");
   const [error, setError] = useState<string | null>(null);
+  const [acceptedTerms, setAcceptedTerms] = useState(false);
+  const [acceptedPrivacy, setAcceptedPrivacy] = useState(false);
+  const [legalError, setLegalError] = useState<string | null>(null);
+  const [activeLegalDocument, setActiveLegalDocument] = useState<
+    "terms" | "privacy" | null
+  >(null);
   const [isGoogleLoading, setIsGoogleLoading] = useState(false);
   const [verificationCode, setVerificationCode] = useState("");
   const [pendingVerificationEmail, setPendingVerificationEmail] = useState("");
@@ -89,10 +97,8 @@ export function NicknameGateModal() {
   const passwordRules = [
     { label: "En az 8 karakter", valid: password.length >= 8 },
   ];
-  const nicknameRules = [
-    { label: "3-20 karakter", valid: nickname.trim().length >= 3 && nickname.trim().length <= 20 },
-    { label: "Harf, rakam, nokta veya alt çizgi", valid: /^[A-Za-z0-9ğüşiöçĞÜŞİÖÇ._]+$/.test(nickname) },
-  ];
+  const nicknameErrors = getNicknameValidationErrors(nickname);
+  const nicknameLength = Array.from(nickname.trim()).length;
 
   const handleGoogleRedirectLogin = async () => {
     setError(null);
@@ -225,7 +231,11 @@ export function NicknameGateModal() {
             email: data.email,
             name: data.name,
             picture: data.picture,
+            accessToken: response.access_token,
           });
+          setAcceptedTerms(false);
+          setAcceptedPrivacy(false);
+          setLegalError(null);
         } catch {
           setError("Google hesabı bağlanırken hata oluştu.");
         }
@@ -333,11 +343,15 @@ export function NicknameGateModal() {
         setError("Şifren en az 8 karakter olmalı.");
         return;
       }
-      if (!nicknameRules.every((rule) => rule.valid)) {
-        setError("Nickname 3-20 karakter olmalı ve yalnızca harf, rakam, nokta veya alt çizgi içermeli.");
+      if (nicknameErrors.length > 0) return;
+      if (!acceptedTerms || !acceptedPrivacy) {
+        setLegalError("Kayıt için iki belgeyi de kabul etmelisin.");
         return;
       }
-      const res = await registerAccount(email, password, nickname);
+      const res = await registerAccount(email, password, nickname, {
+        termsAccepted: acceptedTerms,
+        privacyAccepted: acceptedPrivacy,
+      });
       if (!res.ok) {
         setError(res.error || "Kayıt olunamadı.");
       } else {
@@ -356,10 +370,17 @@ export function NicknameGateModal() {
         setError(res.error || "Giriş yapılamadı.");
       }
     } else if (mode === "GOOGLE_NICKNAME" && pendingGoogleUser) {
+      if (nicknameErrors.length > 0) return;
+      if (!acceptedTerms || !acceptedPrivacy) {
+        setLegalError("Kayıt için iki belgeyi de kabul etmelisin.");
+        return;
+      }
       const res = await loginWithGoogle(
         pendingGoogleUser.email,
         nickname,
-        pendingGoogleUser.picture
+        pendingGoogleUser.picture,
+        pendingGoogleUser.accessToken,
+        { termsAccepted: acceptedTerms, privacyAccepted: acceptedPrivacy }
       );
       if (!res.ok) {
         setError(res.error || "Nickname kaydedilemedi.");
@@ -376,6 +397,9 @@ export function NicknameGateModal() {
           onClick={() => {
             setPendingGoogleUser(null);
             setShowNicknameModal(false);
+            setAcceptedTerms(false);
+            setAcceptedPrivacy(false);
+            setLegalError(null);
           }}
           aria-label="Kapat"
           className="absolute top-4 right-4 rounded-lg p-1.5 text-gray-400 hover:bg-white/10 hover:text-white"
@@ -414,6 +438,7 @@ export function NicknameGateModal() {
               onClick={() => {
                 setMode("LOGIN");
                 setError(null);
+                setLegalError(null);
               }}
               className={`flex items-center justify-center gap-1.5 rounded-lg py-2 text-xs font-medium transition ${
                 mode === "LOGIN"
@@ -429,6 +454,9 @@ export function NicknameGateModal() {
               onClick={() => {
                 setMode("REGISTER");
                 setError(null);
+                setAcceptedTerms(false);
+                setAcceptedPrivacy(false);
+                setLegalError(null);
               }}
               className={`flex items-center justify-center gap-1.5 rounded-lg py-2 text-xs font-medium transition ${
                 mode === "REGISTER"
@@ -524,26 +552,85 @@ export function NicknameGateModal() {
               <input
                 type="text"
                 value={nickname}
-                onChange={(e) => setNickname(e.target.value)}
+                onChange={(e) => {
+                  setNickname(e.target.value);
+                  setError(null);
+                }}
                 placeholder={NICKNAME_PLACEHOLDERS[placeholderIndex]}
-                maxLength={20}
                 className="w-full rounded-xl border border-white/15 bg-[#0F1115] px-4 py-3 text-sm text-white placeholder-gray-400/80 transition-all focus:border-indigo-500 focus:outline-none focus:ring-2 focus:ring-indigo-500/30"
               />
-              <div className="mt-1 flex justify-end text-[10px] text-gray-500">
-                <span>{nickname.length}/20</span>
+              <div className={`mt-1 flex justify-end text-[10px] ${nicknameErrors.length ? "text-rose-300" : "text-gray-500"}`}>
+                <span>{nicknameLength}/20</span>
               </div>
-              {mode === "REGISTER" &&
-                nicknameRules.some((rule) => !rule.valid) && (
-                  <div className="mt-2 space-y-1">
-                  {nicknameRules.filter((rule) => !rule.valid).map((rule) => (
-                    <div key={rule.label} className="flex items-center gap-2 text-[10px] text-gray-500">
+              {nicknameErrors.length > 0 && (
+                <div className="mt-2 space-y-1" aria-live="polite">
+                  {nicknameErrors.map((nicknameError) => (
+                    <div key={nicknameError} className="flex items-center gap-2 text-[10px] text-rose-300">
                       <X className="h-3 w-3" />
-                      <span>{rule.label}</span>
+                      <span>{nicknameError}</span>
                     </div>
                   ))}
-                  </div>
-                )}
+                </div>
+              )}
+              <p className="mt-2 text-[10px] leading-relaxed text-gray-400">
+                Gerçek isminizi kullanmamanız önerilir.
+              </p>
             </div>
+          )}
+
+          {(mode === "REGISTER" || mode === "GOOGLE_NICKNAME") && (
+            <section className="space-y-3 rounded-xl border border-white/10 bg-[#0F1115] p-3.5">
+              <p className="text-[11px] leading-relaxed text-gray-300">
+                Hesap oluşturmadan önce kullanım koşullarını ve gizlilik bildirimini inceleyip kabul etmelisin.
+              </p>
+              <div className="flex items-center justify-between gap-3">
+                <label className="flex min-w-0 items-center gap-2 text-[11px] text-gray-300">
+                  <input
+                    type="checkbox"
+                    checked={acceptedTerms}
+                    onChange={(event) => {
+                      setAcceptedTerms(event.target.checked);
+                      setLegalError(null);
+                    }}
+                    className="h-4 w-4 shrink-0 accent-indigo-500"
+                  />
+                  <span>Kullanım koşullarını kabul ediyorum</span>
+                </label>
+                <button
+                  type="button"
+                  onClick={() => setActiveLegalDocument("terms")}
+                  className="shrink-0 text-[11px] font-medium text-indigo-300 hover:text-indigo-200"
+                >
+                  Oku
+                </button>
+              </div>
+              <div className="flex items-center justify-between gap-3">
+                <label className="flex min-w-0 items-center gap-2 text-[11px] text-gray-300">
+                  <input
+                    type="checkbox"
+                    checked={acceptedPrivacy}
+                    onChange={(event) => {
+                      setAcceptedPrivacy(event.target.checked);
+                      setLegalError(null);
+                    }}
+                    className="h-4 w-4 shrink-0 accent-indigo-500"
+                  />
+                  <span>Gizlilik bildirimini kabul ediyorum</span>
+                </label>
+                <button
+                  type="button"
+                  onClick={() => setActiveLegalDocument("privacy")}
+                  className="shrink-0 text-[11px] font-medium text-indigo-300 hover:text-indigo-200"
+                >
+                  Oku
+                </button>
+              </div>
+              {legalError && (
+                <p className="text-[10px] text-rose-300" role="alert">
+                  {legalError}
+                </p>
+              )}
+            </section>
           )}
 
           {error && (
@@ -670,6 +757,102 @@ export function NicknameGateModal() {
               </button>
             </div>
           </div>
+        </div>
+      )}
+      {activeLegalDocument && (
+        <div className="fixed inset-0 z-[80] flex items-center justify-center bg-black/75 p-4 backdrop-blur-sm">
+          <section
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="legal-document-title"
+            className="w-full max-w-xl overflow-hidden rounded-2xl border border-white/10 bg-[#151821] text-white shadow-2xl"
+          >
+            <header className="flex items-start justify-between gap-4 border-b border-white/10 p-5">
+              <div>
+                <h2 id="legal-document-title" className="text-base font-semibold">
+                  {activeLegalDocument === "terms"
+                    ? "Versetone Kullanım Koşulları"
+                    : "Versetone Gizlilik Bildirimi"}
+                </h2>
+                <p className="mt-1 text-[10px] text-gray-500">
+                  Belge sürümü {LEGAL_DOCUMENT_VERSION}
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setActiveLegalDocument(null)}
+                aria-label="Belgeyi kapat"
+                className="rounded-lg p-1.5 text-gray-400 hover:bg-white/10 hover:text-white"
+              >
+                <X className="h-4 w-4" />
+              </button>
+            </header>
+            <div className="max-h-[60vh] space-y-4 overflow-y-auto p-5 text-xs leading-relaxed text-gray-300">
+              {activeLegalDocument === "terms" ? (
+                <>
+                  <p>
+                    Versetone hesabı oluşturarak bu koşullara uymayı kabul edersin.
+                    Hesap bilgilerinin doğru ve sana ait olmasından, parolanı
+                    korumaktan ve hesabındaki işlemlerden sen sorumlusun.
+                  </p>
+                  <p>
+                    Başkalarını taciz etmek, tehdit etmek, taklit etmek; hukuka
+                    aykırı, zararlı veya başkalarının haklarını ihlal eden içerik
+                    paylaşmak yasaktır. Paylaştığın içerik üzerindeki hakların
+                    sende kalır; içeriği hizmet içinde göstermek ve dağıtmak için
+                    Versetone&apos;a gerekli kullanım iznini verirsin.
+                  </p>
+                  <p>
+                    Herkese açık paylaşımlar diğer kullanıcılar tarafından
+                    görülebilir. Özel sohbet ve topluluk içerikleri, ilgili
+                    konuşmanın veya odanın katılımcılarına görünür. Kuralları
+                    ihlal eden hesaplar kısıtlanabilir veya kapatılabilir.
+                  </p>
+                  <p>
+                    Hizmetin güvenli ve çalışır kalması için özellikler
+                    değiştirilebilir. Hesabını ayarlardan silebilir veya destek
+                    ekibiyle iletişime geçebilirsin.
+                  </p>
+                </>
+              ) : (
+                <>
+                  <p>
+                    Hesap için e-posta adresin, nickname&apos;in ve profil bilgilerin;
+                    giriş, hesap güvenliği ve hizmetin çalışması amacıyla
+                    işlenir. Paylaştığın gönderiler, sohbetler ve ayarlar bu
+                    özellikleri sunmak için Versetone sunucularında saklanabilir.
+                  </p>
+                  <p>
+                    Herkese açık içerikler herkesçe görülebilir; özel sohbetler
+                    konuşma katılımcılarına, topluluk içerikleri ise ilgili
+                    üyelerine gösterilir. Parolanı kimseyle paylaşma.
+                  </p>
+                  <p>
+                    Windows uygulamasında oturum açtığında, hesabına ait ve
+                    sunucudan erişilebilen verilerin bir kopyası bu bilgisayarda
+                    işletim sistemi şifrelemesiyle korunarak saklanır. Bu kopya
+                    yalnızca bu Windows hesabında kullanılabilir; parola yedeğe
+                    dahil edilmez.
+                  </p>
+                  <p>
+                    Hesabını silebilir veya gizlilikle ilgili isteklerini destek
+                    ekibine iletebilirsin. Hizmetin çalışması için gereken
+                    güvenlik ve yasal kayıtlar, silme isteğinden sonra da
+                    zorunlu süre boyunca tutulabilir.
+                  </p>
+                </>
+              )}
+            </div>
+            <footer className="flex justify-end border-t border-white/10 p-4">
+              <button
+                type="button"
+                onClick={() => setActiveLegalDocument(null)}
+                className="rounded-xl bg-indigo-600 px-4 py-2 text-xs font-medium text-white hover:bg-indigo-500"
+              >
+                Kapat
+              </button>
+            </footer>
+          </section>
         </div>
       )}
     </div>
