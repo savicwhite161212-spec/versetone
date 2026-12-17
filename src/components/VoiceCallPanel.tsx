@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useEffect, useRef, useState } from "react";
+import React, { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import {
   Phone,
   PhoneOff,
@@ -85,6 +85,10 @@ interface PeerEntry {
   connected: boolean;
 }
 
+const subscribeToNoDesktopEvents = () => () => {};
+const getIsDesktopApp = () =>
+  Boolean(window.versetoneDesktop?.isDesktopApp);
+
 const ICE_CONFIG: RTCConfiguration = {
   iceServers: [
     { urls: "stun:stun.l.google.com:19302" },
@@ -137,6 +141,11 @@ export function VoiceCallPanel() {
     communityRooms,
     activeCommunityRoomId,
   } = useApp();
+  const isDesktopApp = useSyncExternalStore(
+    subscribeToNoDesktopEvents,
+    getIsDesktopApp,
+    () => false
+  );
   const callApi = `${apiBaseUrl}/api/call`;
 
   const [activeCallConvId, setActiveCallConvId] = useState<string | null>(null);
@@ -2232,7 +2241,11 @@ export function VoiceCallPanel() {
 
         {/* Bakılan sohbette aktif bir arama varsa üstte göster */}
         {activeSection === "CHAT" && viewedChatCall && (
-          <div className="sticky top-0 z-30 shrink-0 w-full border-b border-emerald-500/25 bg-[#0E1716]/95 pl-16 pr-4 py-2.5 backdrop-blur-xl">
+          <div
+            className={`sticky z-30 mt-20 shrink-0 w-full border-b border-emerald-500/25 bg-[#0E1716]/95 pl-16 pr-4 py-2.5 backdrop-blur-xl ${
+              isDesktopApp ? "top-20" : "top-0 mt-0"
+            }`}
+          >
             <div className="mx-auto flex max-w-[1440px] flex-wrap items-center justify-between gap-2">
               <div className="flex items-center gap-2.5 min-w-0">
                 <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-emerald-500/20 text-emerald-400 animate-pulse">
@@ -2357,7 +2370,9 @@ export function VoiceCallPanel() {
     <div
       className={`${
         isCommunityCall && activeSection === "CHAT" ? "hidden" : ""
-      } sticky top-0 z-30 shrink-0 w-full border-b border-emerald-500/25 bg-[#0E1716]/95 pl-14 sm:pl-16 pr-2.5 sm:pr-4 py-2 sm:py-2.5 backdrop-blur-xl`}
+      } sticky z-30 mt-20 top-20 shrink-0 w-full border-b border-emerald-500/25 bg-[#0E1716]/95 pl-14 sm:pl-16 pr-2.5 sm:pr-4 py-2 sm:py-2.5 backdrop-blur-xl ${
+        isDesktopApp ? "" : "top-0 mt-0"
+      }`}
     >
       <div className="mx-auto max-w-[1440px] space-y-2">
         <audio ref={remoteAudioRef} autoPlay playsInline className="hidden" />
