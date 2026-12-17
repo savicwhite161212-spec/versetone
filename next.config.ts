@@ -1,7 +1,34 @@
 import type { NextConfig } from "next";
 
+const isDesktopBuild = process.env.VERSETONE_DESKTOP_BUILD === "1";
+const desktopBackendUrl = process.env.VERSETONE_DESKTOP_BACKEND_URL?.replace(
+  /\/+$/,
+  ""
+);
+
 const nextConfig: NextConfig = {
-  /* config options here */
+  ...(isDesktopBuild
+    ? {
+        distDir: ".next-desktop",
+        output: "standalone" as const,
+      }
+    : {}),
+  async rewrites() {
+    if (!isDesktopBuild) return [];
+    if (!desktopBackendUrl) {
+      throw new Error("Desktop build requires VERSETONE_DESKTOP_BACKEND_URL.");
+    }
+    return {
+      beforeFiles: [
+        {
+          source: "/api/:path*",
+          destination: `${desktopBackendUrl}/api/:path*`,
+        },
+      ],
+      afterFiles: [],
+      fallback: [],
+    };
+  },
   async headers() {
     return [
       {

@@ -20,7 +20,12 @@ jobs:
         with:
           node-version: 22
           cache: npm
-          cache-dependency-path: electron-app/package-lock.json
+          cache-dependency-path: |
+            package-lock.json
+            electron-app/package-lock.json
+
+      - name: Install web dependencies
+        run: npm ci
 
       - name: Install desktop dependencies
         working-directory: electron-app
@@ -28,6 +33,8 @@ jobs:
 
       - name: Build Windows installer
         working-directory: electron-app
+        env:
+          NEXT_PUBLIC_GOOGLE_CLIENT_ID: ${{ vars.NEXT_PUBLIC_GOOGLE_CLIENT_ID || secrets.NEXT_PUBLIC_GOOGLE_CLIENT_ID }}
         run: npm run dist:win
 
       - name: Publish GitHub release

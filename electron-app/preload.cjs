@@ -25,6 +25,8 @@ if (!isScreenPicker) {
     minimizeWindow: () => ipcRenderer.invoke("versetone:minimize-window"),
     maximizeWindow: () => ipcRenderer.invoke("versetone:maximize-window"),
     closeWindow: () => ipcRenderer.invoke("versetone:close-window"),
+    retryLocalServer: () =>
+      ipcRenderer.invoke("versetone:retry-local-server"),
     onAuthHandoff: (callback) => {
       authHandoffListener = callback;
       if (pendingAuthHandoff) {

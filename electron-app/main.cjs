@@ -1,5 +1,7 @@
 const path = require("node:path");
 const fs = require("node:fs/promises");
+const { spawn } = require("node:child_process");
+const net = require("node:net");
 const {
   app,
   BrowserWindow,
@@ -14,17 +16,20 @@ const {
 } = require("electron");
 const { autoUpdater } = require("electron-updater");
 
-const APP_URL = "https://versetone-eta.vercel.app/";
-const APP_ORIGIN = new URL(APP_URL).origin;
+const BACKEND_URL = "https://versetone-eta.vercel.app/";
 const APP_ICON = path.join(__dirname, "assets", "icon.ico");
 const isDevelopment = !app.isPackaged;
 
 let mainWindow;
+let localAppOrigin;
+let localServerProcess;
 let pickerWindow;
 let appTray;
 let pendingSourceSelection;
 let availableSources = new Map();
 let mainPageLoaded = false;
+let appStartupComplete = false;
+let pendingWindowShow = false;
 let pendingAuthHandoff;
 let queuedAuthDeepLink;
 let updateState = { status: "idle", percent: 0 };
@@ -54,9 +59,145 @@ app.setAppUserModelId("app.versetone.desktop");
 function isTrustedAppUrl(rawUrl) {
   try {
     const url = new URL(rawUrl);
-    return url.origin === APP_ORIGIN;
+    return Boolean(localAppOrigin) && url.origin === localAppOrigin;
   } catch {
     return false;
+  }
+}
+
+function isPortAvailable(port) {
+  return new Promise((resolve, reject) => {
+    const probe = net.createServer();
+    probe.once("error", (error) => {
+      if (error.code === "EADDRINUSE") {
+        resolve(false);
+      } else {
+        reject(error);
+      }
+    });
+    probe.listen(port, "127.0.0.1", () => {
+      probe.close((error) => {
+        if (error) reject(error);
+        else resolve(true);
+      });
+    });
+  });
+}
+
+async function getLocalServerPort() {
+  const portFile = path.join(app.getPath("userData"), "local-server-port");
+  let savedPort = 0;
+  try {
+    savedPort = Number(await fs.readFile(portFile, "utf8"));
+  } catch (error) {
+    if (error.code !== "ENOENT") throw error;
+  }
+
+  const candidates = [
+    ...(Number.isInteger(savedPort) && savedPort >= 1024 && savedPort <= 65535
+      ? [savedPort]
+      : []),
+    ...Array.from({ length: 20 }, (_value, index) => 43871 + index),
+  ];
+  for (const port of new Set(candidates)) {
+    if (!(await isPortAvailable(port))) continue;
+    await fs.writeFile(portFile, String(port), "utf8");
+    return port;
+  }
+  throw new Error("Yerel uygulama sunucusu için boş bir bağlantı noktası bulunamadı.");
+}
+
+async function waitForLocalServer(
+  origin,
+  child,
+  timeoutMs = 30000,
+  getStartupError = () => null
+) {
+  const deadline = Date.now() + timeoutMs;
+  while (Date.now() < deadline) {
+    const startupError = getStartupError();
+    if (startupError) throw startupError;
+    if (child && child.exitCode !== null) {
+      throw new Error(`Yerel uygulama sunucusu ${child.exitCode} koduyla kapandı.`);
+    }
+    try {
+      const response = await fetch(origin, {
+        signal: AbortSignal.timeout(1500),
+      });
+      if (response.ok) return;
+    } catch {
+      // The local Next.js server can take a few seconds to initialize.
+    }
+    await new Promise((resolve) => setTimeout(resolve, 250));
+  }
+  throw new Error("Yerel uygulama sunucusu zamanında başlatılamadı.");
+}
+
+async function startLocalWebServer() {
+  if (isDevelopment) {
+    localAppOrigin =
+      process.env.VERSETONE_DEV_SERVER_URL || "http://127.0.0.1:3000";
+    await waitForLocalServer(localAppOrigin, null, 10000);
+    return;
+  }
+  if (localServerProcess && localServerProcess.exitCode === null) {
+    await waitForLocalServer(localAppOrigin, localServerProcess);
+    return;
+  }
+
+  const runtimeDirectory = path.join(process.resourcesPath, "web-runtime");
+  const serverPath = path.join(runtimeDirectory, "server.js");
+  try {
+    await fs.access(serverPath);
+  } catch {
+    throw new Error("Yerel Versetone arayüzü uygulama paketinde bulunamadı.");
+  }
+
+  const port = await getLocalServerPort();
+  localAppOrigin = `http://127.0.0.1:${port}`;
+  const child = spawn(process.execPath, [serverPath], {
+    cwd: runtimeDirectory,
+    env: {
+      ...process.env,
+      ELECTRON_RUN_AS_NODE: "1",
+      HOSTNAME: "127.0.0.1",
+      NODE_ENV: "production",
+      NEXT_TELEMETRY_DISABLED: "1",
+      PORT: String(port),
+    },
+    stdio: ["ignore", "pipe", "pipe"],
+    windowsHide: true,
+  });
+  localServerProcess = child;
+  child.stdout.on("data", (chunk) => {
+    console.log(`[Versetone local] ${String(chunk).trimEnd()}`);
+  });
+  child.stderr.on("data", (chunk) => {
+    console.error(`[Versetone local] ${String(chunk).trimEnd()}`);
+  });
+  let spawnError;
+  child.on("error", (error) => {
+    spawnError = error;
+    console.error("Yerel Versetone sunucusu başlatılamadı.", error);
+  });
+  child.on("exit", (code, signal) => {
+    if (localServerProcess === child) localServerProcess = null;
+    if (!isQuitting) {
+      console.error(
+        `Yerel Versetone sunucusu kapandı (kod: ${code}, sinyal: ${signal}).`
+      );
+      if (mainWindow && !mainWindow.isDestroyed()) {
+        void mainWindow.loadFile(path.join(__dirname, "offline.html"));
+      }
+    }
+  });
+
+  try {
+    await waitForLocalServer(localAppOrigin, child, 30000, () => spawnError);
+  } catch (error) {
+    child.kill();
+    if (localServerProcess === child) localServerProcess = null;
+    throw error;
   }
 }
 
@@ -110,6 +251,10 @@ function configureWebContents(contents, { allowGoogleLoginPopup = false } = {}) 
 }
 
 function showMainWindow() {
+  if (!appStartupComplete) {
+    pendingWindowShow = true;
+    return;
+  }
   if (!mainWindow || mainWindow.isDestroyed()) createMainWindow();
   if (mainWindow.isMinimized()) mainWindow.restore();
   mainWindow.show();
@@ -146,7 +291,7 @@ function deliverAuthHandoff(result) {
 }
 
 async function handleAuthDeepLink(rawUrl) {
-  if (!app.isReady()) {
+  if (!app.isReady() || !localAppOrigin) {
     queuedAuthDeepLink = rawUrl;
     return;
   }
@@ -167,7 +312,7 @@ async function handleAuthDeepLink(rawUrl) {
   if (!token || !/^[A-Za-z0-9_-]{43}$/.test(token)) return;
 
   try {
-    const response = await fetch(`${APP_URL}api/auth/handoff/redeem`, {
+    const response = await fetch(`${BACKEND_URL}api/auth/handoff/redeem`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ token }),
@@ -187,7 +332,7 @@ async function handleAuthDeepLink(rawUrl) {
       throw new Error("Giriş oturumu sunucudan alınamadı.");
     }
     await session.defaultSession.cookies.set({
-      url: APP_ORIGIN,
+      url: localAppOrigin,
       name: "satir_arasi_session",
       value: sessionCookie,
       httpOnly: true,
@@ -384,8 +529,11 @@ function createMainWindow() {
     if (pickerWindow && !pickerWindow.isDestroyed()) pickerWindow.close();
   });
 
-  void mainWindow.loadURL(APP_URL).catch((error) => {
-    console.error("Versetone açılamadı.", error);
+  const loadApp = localAppOrigin
+    ? mainWindow.loadURL(`${localAppOrigin}/`)
+    : mainWindow.loadFile(path.join(__dirname, "offline.html"));
+  void loadApp.catch((error) => {
+    console.error("Yerel Versetone arayüzü açılamadı.", error);
     if (mainWindow && !mainWindow.isDestroyed()) {
       void mainWindow.loadFile(path.join(__dirname, "offline.html"));
     }
@@ -652,10 +800,9 @@ function configureAutoUpdates() {
   }, 60 * 60 * 1000).unref();
 }
 
-app.whenReady().then(() => {
+app.whenReady().then(async () => {
   if (!hasSingleInstanceLock) return;
   app.setAsDefaultProtocolClient("versetone");
-  createSystemTray();
   ipcMain.handle("versetone:minimize-window", (event) => {
     if (event.sender !== mainWindow?.webContents) return;
     mainWindow.minimize();
@@ -673,10 +820,37 @@ app.whenReady().then(() => {
     if (event.sender !== mainWindow?.webContents) return;
     mainWindow.close();
   });
+  ipcMain.handle("versetone:retry-local-server", async (event) => {
+    if (event.sender !== mainWindow?.webContents) return false;
+    try {
+      await startLocalWebServer();
+      if (!mainWindow || mainWindow.isDestroyed()) return false;
+      await mainWindow.loadURL(`${localAppOrigin}/`);
+      return true;
+    } catch (error) {
+      console.error("Yerel Versetone arayüzü yeniden başlatılamadı.", error);
+      if (mainWindow && !mainWindow.isDestroyed()) {
+        await mainWindow.loadFile(path.join(__dirname, "offline.html"));
+      }
+      return false;
+    }
+  });
   configurePermissions();
   registerScreenPickerHandlers();
   registerUpdateHandlers();
+  try {
+    await startLocalWebServer();
+  } catch (error) {
+    localAppOrigin = null;
+    console.error("Versetone yerel olarak başlatılamadı.", error);
+  }
+  createSystemTray();
   createMainWindow();
+  appStartupComplete = true;
+  if (pendingWindowShow) {
+    pendingWindowShow = false;
+    showMainWindow();
+  }
   const startupDeepLink =
     process.argv.find((argument) => argument.startsWith("versetone://")) ||
     queuedAuthDeepLink;
@@ -697,6 +871,9 @@ app.on("before-quit", () => {
   isQuitting = true;
   globalShortcut.unregisterAll();
   registeredGlobalShortcuts.clear();
+  if (localServerProcess && !localServerProcess.killed) {
+    localServerProcess.kill();
+  }
 });
 
 app.on("web-contents-created", (_event, contents) => {

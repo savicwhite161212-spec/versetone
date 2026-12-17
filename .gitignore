@@ -18,7 +18,9 @@
 
 # next.js
 /.next/
+/.next-desktop/
 /out/
+/electron-app/web-runtime/
 
 # production
 /build

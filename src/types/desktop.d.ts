@@ -13,6 +13,7 @@ interface VersetoneDesktopApi {
   minimizeWindow: () => Promise<void>;
   maximizeWindow: () => Promise<boolean>;
   closeWindow: () => Promise<void>;
+  retryLocalServer: () => Promise<boolean>;
   checkForUpdates: () => Promise<boolean>;
   onAuthHandoff: (
     callback: (result: DesktopAuthHandoff) => void

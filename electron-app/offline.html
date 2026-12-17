@@ -3,46 +3,113 @@
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <title>Versetone bağlantısı yok</title>
+    <title>Versetone başlatılamadı</title>
     <style>
       :root {
         color-scheme: dark;
         font-family: "Segoe UI", sans-serif;
-        background: #0f1115;
+        background: #0c0e15;
         color: #f3f4f6;
+      }
+      * {
+        box-sizing: border-box;
       }
       body {
         display: grid;
         min-height: 100vh;
         place-items: center;
         margin: 0;
-        text-align: center;
+        padding: 24px;
+        background:
+          radial-gradient(ellipse at 50% 30%, #27234b 0, transparent 56%),
+          #0c0e15;
       }
       main {
-        max-width: 430px;
-        padding: 28px;
+        width: min(100%, 440px);
+        padding: 34px;
+        text-align: center;
+        border: 1px solid #ffffff1a;
+        border-radius: 22px;
+        background: #151821e8;
+        box-shadow: 0 24px 80px #0008;
+      }
+      .mark {
+        display: grid;
+        width: 52px;
+        height: 52px;
+        margin: 0 auto 18px;
+        place-items: center;
+        border-radius: 17px;
+        background: linear-gradient(145deg, #7778ff, #5142c8);
+        font-size: 24px;
+        font-weight: 800;
+      }
+      h1 {
+        margin: 0;
+        font-size: 21px;
       }
       p {
+        margin: 12px 0 22px;
         color: #a1a1aa;
-        line-height: 1.6;
+        font-size: 13px;
+        line-height: 1.65;
       }
       button {
-        padding: 10px 18px;
-        color: #fff;
-        background: #4f46e5;
+        padding: 11px 20px;
+        color: white;
+        background: #5b55e7;
         border: 0;
-        border-radius: 9px;
+        border-radius: 11px;
+        font: inherit;
+        font-size: 13px;
+        font-weight: 650;
         cursor: pointer;
+      }
+      button:disabled {
+        cursor: wait;
+        opacity: 0.65;
+      }
+      #status {
+        min-height: 18px;
+        margin: 14px 0 0;
+        color: #fda4af;
+        font-size: 11px;
       }
     </style>
   </head>
   <body>
     <main>
-      <h1>Versetone&apos;a bağlanılamadı</h1>
-      <p>İnternet bağlantını kontrol edip yeniden deneyebilirsin.</p>
-      <button onclick="location.href='https://versetone-eta.vercel.app/'">
-        Yeniden dene
-      </button>
+      <div class="mark" aria-hidden="true">V</div>
+      <h1>Versetone açılamadı</h1>
+      <p>
+        Uygulamanın yerel arayüzü başlatılamadı. İnternet bağlantısı kesilse
+        bile arayüz bilgisayarında açılır; hesabını ve çevrimiçi özellikleri
+        eşitlemek için internet gerekir.
+      </p>
+      <button id="retry" type="button">Yerel uygulamayı yeniden başlat</button>
+      <p id="status" role="status" aria-live="polite"></p>
     </main>
+    <script>
+      const button = document.getElementById("retry");
+      const status = document.getElementById("status");
+      button.addEventListener("click", async () => {
+        button.disabled = true;
+        status.textContent = "Yerel uygulama başlatılıyor...";
+        try {
+          const started =
+            await window.versetoneDesktop?.retryLocalServer();
+          if (!started) {
+            status.textContent =
+              "Başlatılamadı. Biraz sonra tekrar deneyebilirsin.";
+          }
+        } catch (error) {
+          console.error("Yerel arayüz yeniden başlatılamadı.", error);
+          status.textContent =
+            "Başlatılamadı. Biraz sonra tekrar deneyebilirsin.";
+        } finally {
+          button.disabled = false;
+        }
+      });
+    </script>
   </body>
 </html>
