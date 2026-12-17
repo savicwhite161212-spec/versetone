@@ -24,23 +24,47 @@ export async function POST(req: Request) {
     );
   }
 
-  const session = readSessionFromRequest(req);
-  if (!session?.email || !session.userId) {
-    return NextResponse.json(
-      { ok: false, error: "Uygulamaya aktarım için önce giriş yapmalısın." },
-      { status: 401 }
-    );
-  }
-
   try {
-    const email = session.email.trim().toLowerCase();
+    const session = readSessionFromRequest(req);
+    let email = session?.email?.trim().toLowerCase() || "";
+    let userId = session?.userId || "";
+    if (!email || !userId) {
+      const credentials = (await req.json().catch(() => null)) as
+        | { email?: string; password?: string }
+        | null;
+      const credentialEmail = String(credentials?.email || "").trim().toLowerCase();
+      const account = credentialEmail
+        ? await kvGetJson<{
+            email?: string;
+            password?: string;
+            twoFactorEnabled?: boolean;
+            profile?: { id?: string };
+          }>(`accounts:${credentialEmail}`)
+        : null;
+      if (
+        !account?.profile?.id ||
+        account.email?.trim().toLowerCase() !== credentialEmail ||
+        typeof credentials?.password !== "string" ||
+        !credentials.password ||
+        credentials.password !== account.password ||
+        account.twoFactorEnabled
+      ) {
+        return NextResponse.json(
+          { ok: false, error: "Oturum doğrulanamadı. Sitede yeniden giriş yap." },
+          { status: 401 }
+        );
+      }
+      email = credentialEmail;
+      userId = account.profile.id;
+    }
+
     const account = await kvGetJson<{
       email?: string;
       profile?: { id?: string };
     }>(`accounts:${email}`);
     if (
       !account?.profile?.id ||
-      account.profile.id !== session.userId ||
+      account.profile.id !== userId ||
       account.email?.toLowerCase() !== email
     ) {
       return NextResponse.json(

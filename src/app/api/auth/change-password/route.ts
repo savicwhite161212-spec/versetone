@@ -21,15 +21,8 @@ export async function POST(req: Request) {
     if (!account || account.password !== currentPassword) {
       return NextResponse.json({ ok: false, error: "Mevcut şifre hatalı." }, { status: 401 });
     }
-    if (
-      typeof newPassword !== "string" ||
-      newPassword.length < 10 ||
-      !/[A-ZÇĞİÖŞÜ]/.test(newPassword) ||
-      !/[a-zçğıöşü]/.test(newPassword) ||
-      !/\d/.test(newPassword) ||
-      !/[^A-Za-z0-9çğıöşüÇĞİÖŞÜ\s]/.test(newPassword)
-    ) {
-      return NextResponse.json({ ok: false, error: "Yeni şifre güvenlik gereksinimlerini sağlamalı." }, { status: 400 });
+    if (typeof newPassword !== "string" || newPassword.length < 8) {
+      return NextResponse.json({ ok: false, error: "Yeni şifre en az 8 karakter olmalı." }, { status: 400 });
     }
     await kvSetJson(`accounts:${session.email}`, { ...account, password: newPassword });
     return NextResponse.json({ ok: true });

@@ -1,7 +1,7 @@
 "use client";
 
 import React, { useEffect, useState, useSyncExternalStore } from "react";
-import { Sparkles, ArrowRight, Eye, LogIn, UserPlus, X, Check } from "lucide-react";
+import { Sparkles, ArrowRight, Eye, LogIn, UserPlus, X } from "lucide-react";
 import { NICKNAME_PLACEHOLDERS } from "@/lib/constants";
 import { useApp } from "@/context/AppContext";
 
@@ -55,6 +55,7 @@ export function NicknameGateModal() {
   const [pendingVerificationEmail, setPendingVerificationEmail] = useState("");
   const [verificationPurpose, setVerificationPurpose] = useState<"register" | "password-reset" | "two-factor">("register");
   const [placeholderIndex, setPlaceholderIndex] = useState(0);
+  const [showDesktopLoginConfirm, setShowDesktopLoginConfirm] = useState(false);
   const isDesktopApp = useSyncExternalStore(
     subscribeToNoDesktopEvents,
     getIsDesktopApp,
@@ -86,10 +87,7 @@ export function NicknameGateModal() {
   if (!showNicknameModal) return null;
 
   const passwordRules = [
-    { label: "En az 10 karakter", valid: password.length >= 10 },
-    { label: "Büyük ve küçük harf", valid: /[A-ZÇĞİÖŞÜ]/.test(password) && /[a-zçğıöşü]/.test(password) },
-    { label: "En az 1 rakam", valid: /\d/.test(password) },
-    { label: "En az 1 özel karakter", valid: /[^A-Za-z0-9çğıöşüÇĞİÖŞÜ\s]/.test(password) },
+    { label: "En az 8 karakter", valid: password.length >= 8 },
   ];
   const nicknameRules = [
     { label: "3-20 karakter", valid: nickname.trim().length >= 3 && nickname.trim().length <= 20 },
@@ -332,7 +330,7 @@ export function NicknameGateModal() {
       setError("Şifren değiştirildi. Yeni şifrenle giriş yap.");
     } else if (mode === "REGISTER") {
       if (!passwordRules.every((rule) => rule.valid)) {
-        setError("Şifren tüm güvenlik gereksinimlerini sağlamalı.");
+        setError("Şifren en az 8 karakter olmalı.");
         return;
       }
       if (!nicknameRules.every((rule) => rule.valid)) {
@@ -468,18 +466,19 @@ export function NicknameGateModal() {
                   type="password"
                   value={password}
                   onChange={(e) => setPassword(e.target.value)}
-                  placeholder="Güçlü şifreni gir..."
+                  minLength={mode === "REGISTER" ? 8 : undefined}
+                  placeholder="Şifreni gir (en az 8 karakter)"
                   className="w-full rounded-xl border border-white/15 bg-[#0F1115] px-4 py-3 text-sm text-white placeholder-gray-500 focus:border-indigo-500 focus:outline-none"
                 />
               </div>}
             </>
           )}
 
-          {mode === "REGISTER" && (
+          {mode === "REGISTER" && passwordRules.some((rule) => !rule.valid) && (
             <div className="grid grid-cols-1 gap-1.5 rounded-xl border border-white/10 bg-[#0F1115] p-3">
-              {passwordRules.map((rule) => (
-                <div key={rule.label} className={`flex items-center gap-2 text-[11px] ${rule.valid ? "text-emerald-300" : "text-gray-500"}`}>
-                  {rule.valid ? <Check className="h-3.5 w-3.5" /> : <X className="h-3.5 w-3.5" />}
+              {passwordRules.filter((rule) => !rule.valid).map((rule) => (
+                <div key={rule.label} className="flex items-center gap-2 text-[11px] text-gray-500">
+                <X className="h-3.5 w-3.5" />
                   <span>{rule.label}</span>
                 </div>
               ))}
@@ -506,8 +505,10 @@ export function NicknameGateModal() {
                   <label className="block text-[11px] text-gray-400 mb-1">Yeni şifre</label>
                   <input
                     type="password"
+                    minLength={8}
                     value={password}
                     onChange={(e) => setPassword(e.target.value)}
+                    placeholder="En az 8 karakter"
                     className="w-full rounded-xl border border-white/15 bg-[#0F1115] px-4 py-3 text-sm text-white focus:border-indigo-500 focus:outline-none"
                   />
                 </div>
@@ -525,23 +526,23 @@ export function NicknameGateModal() {
                 value={nickname}
                 onChange={(e) => setNickname(e.target.value)}
                 placeholder={NICKNAME_PLACEHOLDERS[placeholderIndex]}
-                maxLength={28}
+                maxLength={20}
                 className="w-full rounded-xl border border-white/15 bg-[#0F1115] px-4 py-3 text-sm text-white placeholder-gray-400/80 transition-all focus:border-indigo-500 focus:outline-none focus:ring-2 focus:ring-indigo-500/30"
               />
-              <div className="mt-1 flex items-center justify-between text-[10px] text-gray-500">
-                <span>Dinamik öneri #{placeholderIndex + 1}</span>
-                <span>{nickname.length}/28</span>
+              <div className="mt-1 flex justify-end text-[10px] text-gray-500">
+                <span>{nickname.length}/20</span>
               </div>
-              {mode === "REGISTER" && (
-                <div className="mt-2 space-y-1">
-                  {nicknameRules.map((rule) => (
-                    <div key={rule.label} className={`flex items-center gap-2 text-[10px] ${rule.valid ? "text-emerald-300" : "text-gray-500"}`}>
-                      {rule.valid ? <Check className="h-3 w-3" /> : <X className="h-3 w-3" />}
+              {mode === "REGISTER" &&
+                nicknameRules.some((rule) => !rule.valid) && (
+                  <div className="mt-2 space-y-1">
+                  {nicknameRules.filter((rule) => !rule.valid).map((rule) => (
+                    <div key={rule.label} className="flex items-center gap-2 text-[10px] text-gray-500">
+                      <X className="h-3 w-3" />
                       <span>{rule.label}</span>
                     </div>
                   ))}
-                </div>
-              )}
+                  </div>
+                )}
             </div>
           )}
 
@@ -622,20 +623,7 @@ export function NicknameGateModal() {
             {isDesktopApp && (
               <button
                 type="button"
-                onClick={() => {
-                  if (
-                    !window.confirm(
-                      "Hesabına web sitesi üzerinden giriş yapmak için Versetone sitesini açalım mı?"
-                    )
-                  ) {
-                    return;
-                  }
-                  window.open(
-                    "https://versetone-eta.vercel.app/home?desktopReturn=1",
-                    "_blank",
-                    "noopener,noreferrer"
-                  );
-                }}
+                onClick={() => setShowDesktopLoginConfirm(true)}
                 className="flex w-full items-center justify-center gap-2 rounded-xl border border-indigo-400/25 bg-indigo-400/10 px-4 py-2.5 text-xs font-medium text-indigo-200 transition hover:bg-indigo-400/20"
               >
                 Site üzerinden kayıt ol / giriş yap
@@ -644,6 +632,46 @@ export function NicknameGateModal() {
           </div>
         )}
       </div>
+      {showDesktopLoginConfirm && (
+        <div className="fixed inset-0 z-[70] flex items-center justify-center bg-black/70 p-4 backdrop-blur-sm">
+          <div
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="desktop-login-title"
+            className="w-full max-w-sm rounded-2xl border border-white/10 bg-[#151821] p-5 text-white shadow-2xl"
+          >
+            <h2 id="desktop-login-title" className="text-base font-semibold">
+              Site üzerinden giriş
+            </h2>
+            <p className="mt-2 text-sm leading-relaxed text-gray-400">
+              Tarayıcıda giriş yaptıktan sonra hesabın masaüstü uygulamasına aktarılacak.
+            </p>
+            <div className="mt-5 flex justify-end gap-2">
+              <button
+                type="button"
+                onClick={() => setShowDesktopLoginConfirm(false)}
+                className="rounded-xl border border-white/10 px-4 py-2 text-sm text-gray-300 hover:bg-white/5"
+              >
+                İptal
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setShowDesktopLoginConfirm(false);
+                  window.open(
+                    "https://versetone-eta.vercel.app/home?desktopReturn=1",
+                    "_blank",
+                    "noopener,noreferrer"
+                  );
+                }}
+                className="rounded-xl bg-indigo-600 px-4 py-2 text-sm font-medium text-white hover:bg-indigo-500"
+              >
+                Siteyi aç
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

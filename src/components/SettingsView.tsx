@@ -56,6 +56,8 @@ export function SettingsView() {
     showToast,
     themeMode,
     setThemeMode,
+    fontSize,
+    setFontSize,
     showCloseFriendHighlights,
     setShowCloseFriendHighlights,
     hideOnlineStatus,
@@ -237,6 +239,14 @@ export function SettingsView() {
   const [currentAccountPassword, setCurrentAccountPassword] = useState("");
   const [newAccountPassword, setNewAccountPassword] = useState("");
   const [twoFactorEnabled, setTwoFactorEnabled] = useState(false);
+  const [showTwoFactorDialog, setShowTwoFactorDialog] = useState(false);
+  const [twoFactorCode, setTwoFactorCode] = useState("");
+  const [twoFactorError, setTwoFactorError] = useState<string | null>(null);
+  const [showPasswordResetDialog, setShowPasswordResetDialog] = useState(false);
+  const [passwordResetEmail, setPasswordResetEmail] = useState("");
+  const [passwordResetCode, setPasswordResetCode] = useState("");
+  const [passwordResetNewPassword, setPasswordResetNewPassword] = useState("");
+  const [passwordResetError, setPasswordResetError] = useState<string | null>(null);
 
   React.useEffect(() => {
     if (isGuest) return;
@@ -518,6 +528,7 @@ export function SettingsView() {
               <input
                 type="text"
                 value={nickname}
+                maxLength={20}
                 onChange={(e) => setNickname(e.target.value)}
                 className="w-full rounded-xl border border-white/10 bg-[#0F1115] px-3.5 py-2.5 text-sm text-white focus:outline-none"
               />
@@ -636,6 +647,27 @@ export function SettingsView() {
                 </button>
               ))}
             </div>
+          </div>
+
+          <div className="flex items-center justify-between gap-4 border-b border-white/10 pb-4">
+            <div>
+              <h2 className="text-sm font-semibold text-white">Yazı boyutu</h2>
+              <p className="mt-0.5 text-xs text-gray-400">
+                Arayüzdeki metinleri tercihine göre küçült veya büyüt.
+              </p>
+            </div>
+            <select
+              aria-label="Yazı boyutu"
+              value={fontSize}
+              onChange={(event) =>
+                setFontSize(event.target.value as "small" | "normal" | "large")
+              }
+              className="rounded-xl border border-white/10 bg-[#0F1115] px-3 py-2 text-xs text-white"
+            >
+              <option value="small">Küçük</option>
+              <option value="normal">Normal</option>
+              <option value="large">Büyük</option>
+            </select>
           </div>
 
           {/* Yakın Arkadaşların Altını Çizdiklerini Göster/Gizle */}
@@ -1202,23 +1234,11 @@ export function SettingsView() {
                     });
                     const requested = await request.json();
                     if (!request.ok) throw new Error(requested.error || "E-posta gönderilemedi.");
-                    const code = window.prompt("E-postanıza gönderilen 6 haneli kodu girin.");
-                    if (!code) return;
-                    const password = window.prompt("Yeni güçlü şifrenizi girin.");
-                    if (!password) return;
-                    const resetResponse = await fetch("/api/auth/verify-email", {
-                      method: "POST",
-                      headers: { "Content-Type": "application/json" },
-                      body: JSON.stringify({
-                        email,
-                        code: code.trim(),
-                        purpose: "password-reset",
-                        password,
-                      }),
-                    });
-                    const reset = await resetResponse.json();
-                    if (!resetResponse.ok) throw new Error(reset.error || "Şifre sıfırlanamadı.");
-                    showToast("Şifren e-posta doğrulamasıyla sıfırlandı.");
+                    setPasswordResetEmail(email);
+                    setPasswordResetCode("");
+                    setPasswordResetNewPassword("");
+                    setPasswordResetError(null);
+                    setShowPasswordResetDialog(true);
                   } catch (error) {
                     showToast(error instanceof Error ? error.message : "Şifre sıfırlanamadı.");
                   }
@@ -1248,18 +1268,13 @@ export function SettingsView() {
                             headers: { "Content-Type": "application/json" },
                             body: JSON.stringify({ enabled, code }),
                           });
-                        let response = await request();
-                        let result = await response.json();
+                        const response = await request();
+                        const result = await response.json();
                         if (response.ok && result.verificationRequired) {
-                          const code = window.prompt(
-                            "E-postanıza gönderilen 6 haneli doğrulama kodunu girin."
-                          );
-                          if (!code) {
-                            setTwoFactorEnabled(!enabled);
-                            return;
-                          }
-                          response = await request(code.trim());
-                          result = await response.json();
+                          setTwoFactorCode("");
+                          setTwoFactorError(null);
+                          setShowTwoFactorDialog(true);
+                          return;
                         }
                         if (response.ok) {
                           setTwoFactorEnabled(Boolean(result.enabled));
@@ -1627,6 +1642,153 @@ export function SettingsView() {
             Yedeği indir
           </button>
         </section>
+      )}
+
+      {showTwoFactorDialog && (
+        <div className="fixed inset-0 z-[70] flex items-center justify-center bg-black/70 p-4 backdrop-blur-sm">
+          <form
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="two-factor-dialog-title"
+            onSubmit={async (event) => {
+              event.preventDefault();
+              setTwoFactorError(null);
+              try {
+                const response = await fetch("/api/auth/two-factor", {
+                  method: "POST",
+                  headers: { "Content-Type": "application/json" },
+                  body: JSON.stringify({ enabled: true, code: twoFactorCode.trim() }),
+                });
+                const result = await response.json();
+                if (!response.ok) throw new Error(result.error || "Kod doğrulanamadı.");
+                setTwoFactorEnabled(true);
+                setShowTwoFactorDialog(false);
+                showToast("İki adımlı doğrulama açıldı.");
+              } catch (error) {
+                setTwoFactorError(error instanceof Error ? error.message : "Kod doğrulanamadı.");
+              }
+            }}
+            className="w-full max-w-sm space-y-4 rounded-2xl border border-white/10 bg-[#151821] p-5 text-white shadow-2xl"
+          >
+            <div>
+              <h2 id="two-factor-dialog-title" className="text-base font-semibold">
+                E-posta kodunu doğrula
+              </h2>
+              <p className="mt-1 text-sm text-gray-400">
+                İki adımlı doğrulamayı açmak için gönderdiğimiz 6 haneli kodu gir.
+              </p>
+            </div>
+            <input
+              autoFocus
+              inputMode="numeric"
+              maxLength={6}
+              value={twoFactorCode}
+              onChange={(event) =>
+                setTwoFactorCode(event.target.value.replace(/\D/g, "").slice(0, 6))
+              }
+              placeholder="000000"
+              className="w-full rounded-xl border border-white/10 bg-[#0F1115] px-4 py-3 text-center text-lg tracking-[0.3em] text-white"
+            />
+            {twoFactorError && <p role="alert" className="text-sm text-rose-300">{twoFactorError}</p>}
+            <div className="flex justify-end gap-2">
+              <button
+                type="button"
+                onClick={() => setShowTwoFactorDialog(false)}
+                className="rounded-xl border border-white/10 px-4 py-2 text-sm text-gray-300 hover:bg-white/5"
+              >
+                İptal
+              </button>
+              <button
+                type="submit"
+                disabled={twoFactorCode.length !== 6}
+                className="rounded-xl bg-indigo-600 px-4 py-2 text-sm font-medium text-white hover:bg-indigo-500 disabled:opacity-50"
+              >
+                Doğrula
+              </button>
+            </div>
+          </form>
+        </div>
+      )}
+
+      {showPasswordResetDialog && (
+        <div className="fixed inset-0 z-[70] flex items-center justify-center bg-black/70 p-4 backdrop-blur-sm">
+          <form
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="password-reset-dialog-title"
+            onSubmit={async (event) => {
+              event.preventDefault();
+              setPasswordResetError(null);
+              try {
+                const response = await fetch("/api/auth/verify-email", {
+                  method: "POST",
+                  headers: { "Content-Type": "application/json" },
+                  body: JSON.stringify({
+                    email: passwordResetEmail,
+                    code: passwordResetCode.trim(),
+                    purpose: "password-reset",
+                    password: passwordResetNewPassword,
+                  }),
+                });
+                const result = await response.json();
+                if (!response.ok) throw new Error(result.error || "Şifre sıfırlanamadı.");
+                setShowPasswordResetDialog(false);
+                setPasswordResetCode("");
+                setPasswordResetNewPassword("");
+                showToast("Şifren e-posta doğrulamasıyla sıfırlandı.");
+              } catch (error) {
+                setPasswordResetError(error instanceof Error ? error.message : "Şifre sıfırlanamadı.");
+              }
+            }}
+            className="w-full max-w-sm space-y-4 rounded-2xl border border-white/10 bg-[#151821] p-5 text-white shadow-2xl"
+          >
+            <div>
+              <h2 id="password-reset-dialog-title" className="text-base font-semibold">
+                Şifreyi e-posta ile sıfırla
+              </h2>
+              <p className="mt-1 text-sm text-gray-400">
+                {passwordResetEmail} adresine gönderilen kodu ve en az 8 karakterli yeni şifreni gir.
+              </p>
+            </div>
+            <input
+              autoFocus
+              inputMode="numeric"
+              maxLength={6}
+              value={passwordResetCode}
+              onChange={(event) =>
+                setPasswordResetCode(event.target.value.replace(/\D/g, "").slice(0, 6))
+              }
+              placeholder="E-posta kodu"
+              className="w-full rounded-xl border border-white/10 bg-[#0F1115] px-4 py-3 text-center text-lg tracking-[0.3em] text-white"
+            />
+            <input
+              type="password"
+              minLength={8}
+              required
+              value={passwordResetNewPassword}
+              onChange={(event) => setPasswordResetNewPassword(event.target.value)}
+              placeholder="Yeni şifre (en az 8 karakter)"
+              className="w-full rounded-xl border border-white/10 bg-[#0F1115] px-4 py-3 text-sm text-white"
+            />
+            {passwordResetError && <p role="alert" className="text-sm text-rose-300">{passwordResetError}</p>}
+            <div className="flex justify-end gap-2">
+              <button
+                type="button"
+                onClick={() => setShowPasswordResetDialog(false)}
+                className="rounded-xl border border-white/10 px-4 py-2 text-sm text-gray-300 hover:bg-white/5"
+              >
+                İptal
+              </button>
+              <button
+                type="submit"
+                disabled={passwordResetCode.length !== 6 || passwordResetNewPassword.length < 8}
+                className="rounded-xl bg-indigo-600 px-4 py-2 text-sm font-medium text-white hover:bg-indigo-500 disabled:opacity-50"
+              >
+                Şifreyi güncelle
+              </button>
+            </div>
+          </form>
+        </div>
       )}
     </div>
   );

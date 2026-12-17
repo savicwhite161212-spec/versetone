@@ -40,6 +40,26 @@ export async function POST(req: Request) {
         { status: 400 }
       );
     }
+    if (typeof password !== "string" || password.length < 8) {
+      return NextResponse.json(
+        { ok: false, error: "Şifre en az 8 karakter olmalı." },
+        { status: 400 }
+      );
+    }
+    if (
+      cleanNickname.length < 3 ||
+      cleanNickname.length > 20 ||
+      !/^[A-Za-z0-9ğüşiöçĞÜŞİÖÇ._]+$/.test(cleanNickname)
+    ) {
+      return NextResponse.json(
+        {
+          ok: false,
+          error:
+            "Nickname 3-20 karakter olmalı ve yalnızca harf, rakam, nokta veya alt çizgi içermeli.",
+        },
+        { status: 400 }
+      );
+    }
 
     const existing = await kvGetJson(`accounts:${cleanEmail}`);
     if (existing) {

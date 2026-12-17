@@ -222,6 +222,7 @@ export function HamburgerDrawer() {
           className={`pointer-events-auto flex min-w-0 items-center gap-1.5 ${
             isDesktopApp ? "mr-28" : "mr-12"
           }`}
+          style={isDesktopApp ? ({ WebkitAppRegion: "no-drag" } as React.CSSProperties) : undefined}
         >
           <DesktopUpdateButton />
           {activeSection === "FEED" && (
@@ -328,7 +329,7 @@ export function HamburgerDrawer() {
 
       {/* Sol Çekmece Menü */}
       <aside
-        className={`fixed top-0 left-0 z-50 flex h-[100dvh] max-h-[100dvh] w-72 flex-col justify-between overflow-hidden border-r border-white/10 bg-[#12151D] p-3.5 shadow-2xl transition-transform duration-300 ${
+        className={`drawer-sidebar fixed top-0 left-0 z-50 flex h-[100dvh] max-h-[100dvh] w-72 flex-col justify-between overflow-hidden border-r border-white/10 bg-[#12151D] p-3 shadow-2xl transition-transform duration-300 ${
           drawerOpen ? "translate-x-0" : "-translate-x-full"
         }`}
       >
@@ -370,7 +371,7 @@ export function HamburgerDrawer() {
           </button>
         </div>
 
-        <nav className="drawer-nav mt-2 flex-1 min-h-0 space-y-2 overflow-hidden pr-1">
+        <nav className="drawer-nav mt-1.5 flex-1 min-h-0 space-y-1 overflow-hidden pr-1">
           {navGroups.map((group) => (
             <div key={group.title} className="drawer-nav-group space-y-0.5">
               <div className="drawer-nav-heading px-2.5 pt-1 text-[9px] font-semibold uppercase tracking-wider text-gray-500">

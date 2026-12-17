@@ -145,10 +145,10 @@ export function AppShell() {
       className={
         isFixedViewportSection
           ? `relative h-[100dvh] w-full overflow-hidden ${
-              resolvedTheme === "light" ? "bg-[#f3f5f9]" : "bg-[#0F1115]"
+              resolvedTheme === "light" ? "bg-[#e9e8e1]" : "bg-[#0F1115]"
             }`
           : `relative min-h-[100dvh] w-full overflow-x-hidden ${
-              resolvedTheme === "light" ? "bg-[#f3f5f9]" : "bg-[#0F1115]"
+              resolvedTheme === "light" ? "bg-[#e9e8e1]" : "bg-[#0F1115]"
             }`
       }
     >

@@ -228,6 +228,8 @@ interface AppContextValue {
   themeMode: "SYSTEM" | "DARK" | "LIGHT";
   resolvedTheme: "dark" | "light";
   setThemeMode: (mode: "SYSTEM" | "DARK" | "LIGHT") => void;
+  fontSize: "small" | "normal" | "large";
+  setFontSize: (size: "small" | "normal" | "large") => void;
 
   // Admin / Yetkili Sistemi (Sadece yetkili hesaplarda görünür + ekstra şifre)
   isAdmin: boolean;
@@ -925,6 +927,15 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   const [themeMode, setThemeModeState] = useState<"SYSTEM" | "DARK" | "LIGHT">(
     "SYSTEM"
   );
+  const [fontSize, setFontSizeState] = useState<"small" | "normal" | "large">(() => {
+    if (typeof window === "undefined") return "normal";
+    try {
+      const saved = localStorage.getItem("satir_arasi_font_size_v1");
+      return saved === "small" || saved === "large" ? saved : "normal";
+    } catch {
+      return "normal";
+    }
+  });
   const [systemPrefersDark, setSystemPrefersDark] = useState(true);
 
   useEffect(() => {
@@ -960,6 +971,20 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     document.documentElement.setAttribute("data-theme", resolvedTheme);
     document.documentElement.classList.toggle("dark", resolvedTheme === "dark");
   }, [resolvedTheme]);
+
+  useEffect(() => {
+    const scale = fontSize === "small" ? "0.92" : fontSize === "large" ? "1.1" : "1";
+    document.documentElement.style.setProperty("--user-font-scale", scale);
+  }, [fontSize]);
+
+  const setFontSize = (size: "small" | "normal" | "large") => {
+    setFontSizeState(size);
+    try {
+      localStorage.setItem("satir_arasi_font_size_v1", size);
+    } catch {
+      // ignore
+    }
+  };
 
   const setThemeMode = (mode: "SYSTEM" | "DARK" | "LIGHT") => {
     setThemeModeState(mode);
@@ -2315,16 +2340,10 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     if (!cleanEmail || !cleanEmail.includes("@")) {
       return { ok: false, error: "Geçerli bir e-posta adresi gir." };
     }
-    if (
-      password.length < 10 ||
-      !/[A-ZÇĞİÖŞÜ]/.test(password) ||
-      !/[a-zçğıöşü]/.test(password) ||
-      !/\d/.test(password) ||
-      !/[^A-Za-z0-9çğıöşüÇĞİÖŞÜ\s]/.test(password)
-    ) {
+    if (password.length < 8) {
       return {
         ok: false,
-        error: "Şifre en az 10 karakter; büyük/küçük harf, rakam ve özel karakter içermeli.",
+        error: "Şifre en az 8 karakter olmalı.",
       };
     }
     if (!cleanNick) {
@@ -2687,10 +2706,31 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     desktopReturnHandledRef.current = true;
     void (async () => {
       try {
-        const response = await fetch("/api/auth/handoff", {
+        let response = await fetch("/api/auth/handoff", {
           method: "POST",
           headers: { "Content-Type": "application/json" },
         });
+        if (!response.ok && response.status === 401 && currentEmail) {
+          const storedAccounts: RegisteredAccount[] = JSON.parse(
+            localStorage.getItem("satir_arasi_accounts_v1") || "[]"
+          );
+          const localAccount = storedAccounts.find(
+            (account) => account.email.trim().toLowerCase() === currentEmail.trim().toLowerCase()
+          );
+          if (
+            localAccount?.password &&
+            localAccount.password !== "__google_oauth__"
+          ) {
+            response = await fetch("/api/auth/handoff", {
+              method: "POST",
+              headers: { "Content-Type": "application/json" },
+              body: JSON.stringify({
+                email: currentEmail,
+                password: localAccount.password,
+              }),
+            });
+          }
+        }
         const result = (await response.json()) as {
           ok?: boolean;
           deepLink?: string;
@@ -2763,8 +2803,16 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     nickname: string
   ): Promise<{ ok: boolean; error?: string }> => {
     const cleanNickname = nickname.trim();
-    if (!cleanNickname || cleanNickname.length > 28) {
-      return { ok: false, error: "Nickname 1-28 karakter olmalı." };
+    if (
+      cleanNickname.length < 3 ||
+      cleanNickname.length > 20 ||
+      !/^[A-Za-z0-9ğüşiöçĞÜŞİÖÇ._]+$/.test(cleanNickname)
+    ) {
+      return {
+        ok: false,
+        error:
+          "Nickname 3-20 karakter olmalı ve yalnızca harf, rakam, nokta veya alt çizgi içermeli.",
+      };
     }
     if (isGuest || !currentEmail) {
       return { ok: false, error: "Nickname değiştirmek için giriş yapmalısın." };
@@ -6885,6 +6933,8 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         themeMode,
         resolvedTheme,
         setThemeMode,
+        fontSize,
+        setFontSize,
         isAdmin,
         isFounder,
         isAdminVerified,

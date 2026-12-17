@@ -35,9 +35,17 @@ export async function POST(req: Request) {
   try {
     const body = (await req.json()) as { nickname?: string };
     const nickname = String(body.nickname || "").trim();
-    if (!nickname || nickname.length > 28) {
+    if (
+      nickname.length < 3 ||
+      nickname.length > 20 ||
+      !/^[A-Za-z0-9ğüşiöçĞÜŞİÖÇ._]+$/.test(nickname)
+    ) {
       return NextResponse.json(
-        { ok: false, error: "Nickname 1-28 karakter olmalı." },
+        {
+          ok: false,
+          error:
+            "Nickname 3-20 karakter olmalı ve yalnızca harf, rakam, nokta veya alt çizgi içermeli.",
+        },
         { status: 400 }
       );
     }

@@ -45,16 +45,9 @@ export async function POST(req: Request) {
     }
 
     if (verifiedPurpose === "password-reset") {
-      if (
-        typeof password !== "string" ||
-        password.length < 10 ||
-        !/[A-ZÇĞİÖŞÜ]/.test(password) ||
-        !/[a-zçğıöşü]/.test(password) ||
-        !/\d/.test(password) ||
-        !/[^A-Za-z0-9çğıöşüÇĞİÖŞÜ\s]/.test(password)
-      ) {
+      if (typeof password !== "string" || password.length < 8) {
         await kvSetJson(`emailVerification:${cleanEmail}:password-reset`, code);
-        return NextResponse.json({ ok: false, error: "Yeni şifre güvenlik gereksinimlerini sağlamalı." }, { status: 400 });
+        return NextResponse.json({ ok: false, error: "Yeni şifre en az 8 karakter olmalı." }, { status: 400 });
       }
       await kvSetJson(`accounts:${cleanEmail}`, { ...account, password });
     }
