@@ -1,36 +1,96 @@
 "use client";
 
-import React, { useEffect, useState } from "react";
-import { ArrowUp, Ban, Search, X } from "lucide-react";
+import React, { useEffect, useRef, useState } from "react";
+import dynamic from "next/dynamic";
+import Image from "next/image";
+import { ArrowUp, Ban, MessageCircle, Search, X } from "lucide-react";
 import { useApp } from "@/context/AppContext";
 import { MOOD_TAGS } from "@/lib/constants";
+import { AppImage } from "./AppImage";
 import { HamburgerDrawer } from "./HamburgerDrawer";
 import { NicknameGateModal } from "./NicknameGateModal";
 import { CreatePostModal } from "./CreatePostModal";
 import { ReportModal } from "./ReportModal";
 import { PostCard } from "./PostCard";
-import { ProfileView } from "./ProfileView";
-import { PrivateNotesView } from "./PrivateNotesView";
-import { ChatAndRoomView } from "./ChatAndRoomView";
-import { CommunitiesView } from "./CommunitiesView";
-import { QuestsView } from "./QuestsView";
-import { SettingsView } from "./SettingsView";
-import { DiscoverView } from "./DiscoverView";
 import { GlobalMiniPlayer } from "./GlobalMiniPlayer";
 import { ListeningRoomAudioHost } from "./ListeningRoomAudioHost";
 import { VoiceCallPanel } from "./VoiceCallPanel";
-import { AdminPanelView } from "./AdminPanelView";
-import { PlaylistsView } from "./PlaylistsView";
-import { NotificationsView } from "./NotificationsView";
 import { ServerBackupSync } from "./ServerBackupSync";
+
+const SectionLoading = () => (
+  <div
+    role="status"
+    className="flex min-h-[45vh] items-center justify-center text-xs text-gray-400"
+  >
+    <span className="animate-pulse">Bölüm yükleniyor…</span>
+  </div>
+);
+
+const DiscoverView = dynamic(() =>
+  import("./DiscoverView").then((module) => module.DiscoverView), {
+    loading: SectionLoading,
+  }
+);
+const ProfileView = dynamic(() =>
+  import("./ProfileView").then((module) => module.ProfileView), {
+    loading: SectionLoading,
+  }
+);
+const PrivateNotesView = dynamic(() =>
+  import("./PrivateNotesView").then((module) => module.PrivateNotesView), {
+    loading: SectionLoading,
+  }
+);
+const ChatAndRoomView = dynamic(() =>
+  import("./ChatAndRoomView").then((module) => module.ChatAndRoomView), {
+    loading: SectionLoading,
+  }
+);
+const CommunitiesView = dynamic(() =>
+  import("./CommunitiesView").then((module) => module.CommunitiesView), {
+    loading: SectionLoading,
+  }
+);
+const QuestsView = dynamic(() =>
+  import("./QuestsView").then((module) => module.QuestsView), {
+    loading: SectionLoading,
+  }
+);
+const SettingsView = dynamic(() =>
+  import("./SettingsView").then((module) => module.SettingsView), {
+    loading: SectionLoading,
+  }
+);
+const AdminPanelView = dynamic(() =>
+  import("./AdminPanelView").then((module) => module.AdminPanelView), {
+    loading: SectionLoading,
+  }
+);
+const PlaylistsView = dynamic(() =>
+  import("./PlaylistsView").then((module) => module.PlaylistsView), {
+    loading: SectionLoading,
+  }
+);
+const NotificationsView = dynamic(() =>
+  import("./NotificationsView").then((module) => module.NotificationsView), {
+    loading: SectionLoading,
+  }
+);
 
 export function AppShell() {
   const {
     activeSection,
+    setActiveSection,
+    setActiveConversationId,
     activeSubTab,
     setActiveSubTab,
     posts,
     users,
+    conversations,
+    currentUser,
+    isGuest,
+    isAppReady,
+    isRemoteLoaded,
     openProfile,
     savedPostIds,
     feedBackgroundUrl,
@@ -47,15 +107,135 @@ export function AppShell() {
     setDesktopHandoffLink,
   } = useApp();
 
-  const [feedScope, setFeedScope] = useState<"GENEL" | "FRIENDS">("GENEL");
-  useEffect(() => {
-    if (activeSection !== "FEED") return;
-    setFeedScope(activeSubTab === "friends" ? "FRIENDS" : "GENEL");
-  }, [activeSection, activeSubTab]);
+  const feedScope = activeSubTab === "friends" ? "FRIENDS" : "GENEL";
   const [moodFilter, setMoodFilter] = useState<string>("ALL");
   const [tagSearchInput, setTagSearchInput] = useState<string>("");
   const [feedSort, setFeedSort] = useState<"NEWEST" | "POPULAR" | "MUSIC">("NEWEST");
   const [showScrollTop, setShowScrollTop] = useState(false);
+  const [incomingMessageToasts, setIncomingMessageToasts] = useState<
+    {
+      id: string;
+      conversationId: string;
+      sender: string;
+      preview: string;
+      conversationLabel: string;
+    }[]
+  >([]);
+  const previousMessagesRef = useRef<Map<string, Set<string>> | null>(null);
+  const previousMessageUserRef = useRef<string | null>(null);
+  const toastTimersRef = useRef<Map<string, ReturnType<typeof setTimeout>>>(
+    new Map()
+  );
+  const [showStartupScreen, setShowStartupScreen] = useState(true);
+  const startupStartedAtRef = useRef<number | null>(null);
+
+  useEffect(() => {
+    if (startupStartedAtRef.current === null) {
+      startupStartedAtRef.current = Date.now();
+    }
+    if (!isAppReady) return;
+    if (!isGuest && !isRemoteLoaded) {
+      const fallbackTimer = window.setTimeout(
+        () => setShowStartupScreen(false),
+        8000
+      );
+      return () => window.clearTimeout(fallbackTimer);
+    }
+    const delay = Math.max(
+      0,
+      650 - (Date.now() - startupStartedAtRef.current)
+    );
+    const timer = window.setTimeout(() => setShowStartupScreen(false), delay);
+    return () => window.clearTimeout(timer);
+  }, [isAppReady, isGuest, isRemoteLoaded]);
+
+  useEffect(() => {
+    if (!isAppReady || (!isGuest && !isRemoteLoaded)) return;
+    const nextMessages = new Map(
+      conversations.map((conversation) => [
+        conversation.id,
+        new Set(conversation.messages.map((message) => message.id)),
+      ])
+    );
+    const accountChanged =
+      previousMessageUserRef.current !== null &&
+      previousMessageUserRef.current !== currentUser.id;
+    if (previousMessagesRef.current === null || accountChanged) {
+      previousMessagesRef.current = nextMessages;
+      previousMessageUserRef.current = currentUser.id;
+      if (accountChanged) {
+        for (const timer of toastTimersRef.current.values()) clearTimeout(timer);
+        toastTimersRef.current.clear();
+        // Account-specific message previews must not survive sign-out.
+        setIncomingMessageToasts([]);
+      }
+      return;
+    }
+
+    const previousMessages = previousMessagesRef.current;
+    previousMessagesRef.current = nextMessages;
+    if (isGuest) return;
+
+    const newMessages = conversations.flatMap((conversation) =>
+      conversation.status === "REJECTED"
+        ? []
+        : conversation.messages
+            .filter(
+              (message) =>
+                message.senderId !== currentUser.id &&
+                !previousMessages
+                  .get(conversation.id)
+                  ?.has(message.id)
+            )
+            .map((message) => ({
+              id: `${conversation.id}:${message.id}`,
+              conversationId: conversation.id,
+              sender:
+                message.senderNickname ||
+                users.find((user) => user.id === message.senderId)?.nickname ||
+                "Yeni mesaj",
+              preview:
+                message.body ||
+                message.track?.title ||
+                message.attachment?.name ||
+                "Sana yeni bir mesaj gönderdi.",
+              conversationLabel: conversation.isGroup
+                ? conversation.groupName || "Grup sohbeti"
+                : "Sohbet",
+            }))
+    );
+    if (newMessages.length === 0) return;
+
+    setIncomingMessageToasts((previous) =>
+      [...previous, ...newMessages].slice(-4)
+    );
+    for (const message of newMessages) {
+      const oldTimer = toastTimersRef.current.get(message.id);
+      if (oldTimer) clearTimeout(oldTimer);
+      const timer = setTimeout(() => {
+        setIncomingMessageToasts((previous) =>
+          previous.filter((toast) => toast.id !== message.id)
+        );
+        toastTimersRef.current.delete(message.id);
+      }, 6500);
+      toastTimersRef.current.set(message.id, timer);
+    }
+  }, [
+    isAppReady,
+    isRemoteLoaded,
+    isGuest,
+    currentUser.id,
+    conversations,
+    users,
+  ]);
+
+  useEffect(
+    () => () => {
+      for (const timer of toastTimersRef.current.values()) clearTimeout(timer);
+      toastTimersRef.current.clear();
+    },
+    []
+  );
 
   useEffect(() => {
     const onScroll = () => {
@@ -65,57 +245,82 @@ export function AppShell() {
     return () => window.removeEventListener("scroll", onScroll);
   }, []);
 
-  const allFeedTags = Array.from(
-    new Set([
-      ...MOOD_TAGS,
-      ...posts.flatMap((p) => (p.status === "PUBLISHED" ? p.moodTags : [])),
-    ])
+  const allFeedTags = React.useMemo(
+    () =>
+      Array.from(
+        new Set([
+          ...MOOD_TAGS,
+          ...posts.flatMap((p) =>
+            p.status === "PUBLISHED" ? p.moodTags : []
+          ),
+        ])
+      ),
+    [posts]
   );
 
-  const matchedProfiles = searchQuery.trim()
-    ? users.filter((u) => {
-        const q = searchQuery.toLowerCase();
-        return (
-          u.nickname.toLowerCase().includes(q) ||
-          u.username.toLowerCase().includes(q) ||
-          u.bio.toLowerCase().includes(q)
-        );
-      })
-    : [];
+  const matchedProfiles = React.useMemo(() => {
+    if (!searchQuery.trim()) return [];
+    const q = searchQuery.toLowerCase();
+    return users.filter(
+      (u) =>
+        u.nickname.toLowerCase().includes(q) ||
+        u.username.toLowerCase().includes(q) ||
+        u.bio.toLowerCase().includes(q)
+    );
+  }, [searchQuery, users]);
 
-  const publicPosts = posts.filter(
-    (p) => p.status === "PUBLISHED" && !blockedUserIds.includes(p.authorId)
+  const publicPosts = React.useMemo(
+    () =>
+      posts.filter(
+        (p) =>
+          p.status === "PUBLISHED" && !blockedUserIds.includes(p.authorId)
+      ),
+    [posts, blockedUserIds]
   );
-  const scopedPosts =
-    feedScope === "FRIENDS"
-      ? publicPosts.filter((p) => friendIds.includes(p.authorId))
-      : publicPosts;
+  const scopedPosts = React.useMemo(
+    () =>
+      feedScope === "FRIENDS"
+        ? publicPosts.filter((p) => friendIds.includes(p.authorId))
+        : publicPosts,
+    [feedScope, publicPosts, friendIds]
+  );
   const focusedPostId =
     activeSection === "FEED" && activeSubTab?.startsWith("post/")
       ? activeSubTab.slice(5)
       : null;
 
-  const filteredPosts = scopedPosts.filter((p) => {
-    if (focusedPostId) return p.id === focusedPostId;
-    const matchesMood =
-      moodFilter === "ALL" || p.moodTags.includes(moodFilter);
-    if (!matchesMood) return false;
-    if (tagSearchInput.trim()) {
-      const tq = tagSearchInput.trim().toLowerCase().replace(/^#/, "");
-      const hasTag = p.moodTags.some((t) =>
-        t.toLowerCase().replace(/^#/, "").includes(tq)
-      );
-      if (!hasTag) return false;
-    }
-    if (!searchQuery.trim()) return true;
-    const q = searchQuery.toLowerCase();
-    return (
-      p.content.toLowerCase().includes(q) ||
-      (p.title && p.title.toLowerCase().includes(q)) ||
-      (p.bookTitle && p.bookTitle.toLowerCase().includes(q)) ||
-      (p.attachedTrack?.title && p.attachedTrack.title.toLowerCase().includes(q))
-    );
-  });
+  const filteredPosts = React.useMemo(
+    () =>
+      scopedPosts.filter((p) => {
+        if (focusedPostId) return p.id === focusedPostId;
+        const matchesMood =
+          moodFilter === "ALL" || p.moodTags.includes(moodFilter);
+        if (!matchesMood) return false;
+        if (tagSearchInput.trim()) {
+          const tq = tagSearchInput.trim().toLowerCase().replace(/^#/, "");
+          const hasTag = p.moodTags.some((t) =>
+            t.toLowerCase().replace(/^#/, "").includes(tq)
+          );
+          if (!hasTag) return false;
+        }
+        if (!searchQuery.trim()) return true;
+        const q = searchQuery.toLowerCase();
+        return (
+          p.content.toLowerCase().includes(q) ||
+          (p.title && p.title.toLowerCase().includes(q)) ||
+          (p.bookTitle && p.bookTitle.toLowerCase().includes(q)) ||
+          (p.attachedTrack?.title &&
+            p.attachedTrack.title.toLowerCase().includes(q))
+        );
+      }),
+    [
+      scopedPosts,
+      focusedPostId,
+      moodFilter,
+      tagSearchInput,
+      searchQuery,
+    ]
+  );
 
   const sortedFeedPosts = React.useMemo(() => {
     const getPostTs = (p: (typeof filteredPosts)[number]) => {
@@ -138,7 +343,10 @@ export function AppShell() {
     return list;
   }, [filteredPosts, feedSort]);
 
-  const savedPosts = posts.filter((p) => savedPostIds.includes(p.id));
+  const savedPosts = React.useMemo(
+    () => posts.filter((p) => savedPostIds.includes(p.id)),
+    [posts, savedPostIds]
+  );
   const isFixedViewportSection = activeSection === "CHAT";
 
   return (
@@ -200,6 +408,63 @@ export function AppShell() {
           </div>
         )}
         <HamburgerDrawer />
+        {incomingMessageToasts.length > 0 && (
+          <aside
+            aria-label="Yeni mesajlar"
+            className="fixed bottom-5 right-5 z-[240] flex w-[min(22rem,calc(100vw-2.5rem))] flex-col gap-2"
+          >
+            {incomingMessageToasts.map((toast) => (
+              <div
+                key={toast.id}
+                role="status"
+                className="flex items-start gap-3 rounded-2xl border border-indigo-300/20 bg-[#171b27]/95 p-3.5 text-white shadow-2xl shadow-black/40 backdrop-blur-xl"
+              >
+                <span className="mt-0.5 flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-indigo-500/20 text-indigo-200">
+                  <MessageCircle className="h-4 w-4" />
+                </span>
+                <button
+                  type="button"
+                  onClick={() => {
+                    const timer = toastTimersRef.current.get(toast.id);
+                    if (timer) clearTimeout(timer);
+                    toastTimersRef.current.delete(toast.id);
+                    setActiveConversationId(toast.conversationId);
+                    setActiveSection("CHAT");
+                    setIncomingMessageToasts((previous) =>
+                      previous.filter((item) => item.id !== toast.id)
+                    );
+                  }}
+                  className="min-w-0 flex-1 text-left"
+                >
+                  <span className="block truncate text-xs font-semibold">
+                    {toast.sender}
+                    <span className="ml-1.5 font-normal text-indigo-200/70">
+                      · {toast.conversationLabel}
+                    </span>
+                  </span>
+                  <span className="mt-1 block line-clamp-2 text-xs text-gray-300">
+                    {toast.preview}
+                  </span>
+                </button>
+                <button
+                  type="button"
+                  aria-label="Bildirimi kapat"
+                  onClick={() => {
+                    const timer = toastTimersRef.current.get(toast.id);
+                    if (timer) clearTimeout(timer);
+                    toastTimersRef.current.delete(toast.id);
+                    setIncomingMessageToasts((previous) =>
+                      previous.filter((item) => item.id !== toast.id)
+                    );
+                  }}
+                  className="shrink-0 rounded-lg px-1.5 py-1 text-gray-400 transition hover:bg-white/10 hover:text-white"
+                >
+                  ×
+                </button>
+              </div>
+            ))}
+          </aside>
+        )}
         <ServerBackupSync />
         <VoiceCallPanel />
 
@@ -223,7 +488,6 @@ export function AppShell() {
                 <button
                   type="button"
                   onClick={() => {
-                    setFeedScope("GENEL");
                     setActiveSubTab(null);
                   }}
                   className={`rounded-lg px-4 py-1.5 text-xs font-semibold transition ${
@@ -237,7 +501,6 @@ export function AppShell() {
                 <button
                   type="button"
                   onClick={() => {
-                    setFeedScope("FRIENDS");
                     setActiveSubTab("friends");
                   }}
                   className={`rounded-lg px-4 py-1.5 text-xs font-semibold transition ${
@@ -308,9 +571,11 @@ export function AppShell() {
                       className="flex items-center gap-2.5 rounded-xl border border-white/10 bg-[#0F1115]/90 px-3 py-2 text-left transition hover:border-indigo-400"
                     >
                       {u.avatarUrl ? (
-                        <img
+                        <AppImage
                           src={u.avatarUrl}
                           alt={u.nickname}
+                          width={32}
+                          height={32}
                           className="h-8 w-8 rounded-full object-cover"
                         />
                       ) : (
@@ -432,6 +697,46 @@ export function AppShell() {
         {activeSection === "NOTIFICATIONS" && <NotificationsView />}
         {activeSection === "ADMIN" && <AdminPanelView />}
       </div>
+
+      {showStartupScreen && (
+        <div
+          aria-label="Versetone açılıyor"
+          aria-live="polite"
+          className="fixed inset-0 z-[300] flex min-h-[100dvh] items-center justify-center overflow-hidden bg-[#090b10] text-white"
+        >
+          <div className="absolute inset-0 bg-[radial-gradient(ellipse_at_50%_42%,rgba(99,102,241,0.22),transparent_48%),radial-gradient(ellipse_at_15%_100%,rgba(16,185,129,0.08),transparent_44%)]" />
+          <div className="absolute left-1/2 top-1/2 h-[min(78vw,34rem)] w-[min(78vw,34rem)] -translate-x-1/2 -translate-y-1/2 animate-pulse rounded-full border border-indigo-300/10" />
+          <div className="relative flex w-[min(88vw,26rem)] flex-col items-center text-center">
+            <div className="relative mb-7 flex h-24 w-24 items-center justify-center rounded-[2rem] border border-indigo-200/15 bg-gradient-to-br from-indigo-400/20 to-emerald-300/10 p-4 shadow-[0_0_80px_rgba(99,102,241,0.2)]">
+              <Image
+                src="/icons/icon-512.png"
+                alt=""
+                width={64}
+                height={64}
+                priority
+                className="h-full w-full object-contain"
+              />
+              <span className="absolute -bottom-1 -right-1 h-4 w-4 rounded-full border-4 border-[#090b10] bg-emerald-300" />
+            </div>
+            <p className="text-[11px] font-semibold uppercase tracking-[0.42em] text-indigo-200/75">
+              Birlikte, aynı ritimde
+            </p>
+            <h1 className="mt-3 text-4xl font-semibold tracking-tight sm:text-5xl">
+              Verse<span className="text-indigo-300">tone</span>
+            </h1>
+            <p className="mt-3 text-sm text-slate-400">
+              Sohbetlerin ve keşiflerin hazırlanıyor
+            </p>
+            <div
+              className="mt-9 h-1 w-44 overflow-hidden rounded-full bg-white/10"
+              aria-hidden="true"
+            >
+              <div className="h-full w-1/3 animate-[startup-progress_1.2s_ease-in-out_infinite] rounded-full bg-gradient-to-r from-indigo-300 via-violet-300 to-emerald-200" />
+            </div>
+            <span className="sr-only">Uygulama yükleniyor</span>
+          </div>
+        </div>
+      )}
 
       {/* Modallar, Mini Oynatıcı & Bildirim Toast */}
       <NicknameGateModal />

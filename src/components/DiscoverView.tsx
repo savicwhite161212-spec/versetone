@@ -1,6 +1,7 @@
 "use client";
 
 import React, { useState } from "react";
+import { AppImage } from "./AppImage";
 import {
   Music,
   BookOpen,
@@ -184,9 +185,11 @@ export function DiscoverView({
                     className="flex items-center gap-3 text-left group"
                   >
                     {user.avatarUrl ? (
-                      <img
+                      <AppImage
                         src={user.avatarUrl}
                         alt={user.nickname}
+                        width={48}
+                        height={48}
                         className="h-12 w-12 rounded-xl object-cover border border-white/15 group-hover:border-indigo-400"
                       />
                     ) : (

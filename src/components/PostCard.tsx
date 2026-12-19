@@ -1,6 +1,7 @@
 "use client";
 
 import React, { useState } from "react";
+import { AppImage } from "./AppImage";
 import {
   Heart,
   MessageSquare,
@@ -347,9 +348,11 @@ export function PostCard({ post }: { post: Post }) {
           className="flex items-center gap-3 text-left group"
         >
           {author.avatarUrl ? (
-            <img
+            <AppImage
               src={author.avatarUrl}
               alt={author.nickname}
+              width={40}
+              height={40}
               className="h-10 w-10 rounded-full object-cover border border-white/15 group-hover:border-indigo-400 transition"
             />
           ) : (
@@ -826,9 +829,11 @@ export function PostCard({ post }: { post: Post }) {
                     className="flex w-full items-center gap-3 rounded-xl p-2 text-left hover:bg-white/5"
                   >
                     {liker.avatarUrl ? (
-                      <img
+                      <AppImage
                         src={liker.avatarUrl}
                         alt={liker.nickname}
+                        width={36}
+                        height={36}
                         className="h-9 w-9 rounded-full object-cover"
                       />
                     ) : (
@@ -1138,10 +1143,12 @@ export function PostCard({ post }: { post: Post }) {
                     </div>
                     {c.attachmentUrl && (
                       <div className="pt-1">
-                        <img
+                        <AppImage
                           src={c.attachmentUrl}
                           alt={c.attachmentType === "GIF" ? "GIF" : "Fotoğraf"}
-                          className="max-h-48 rounded-lg border border-white/10 object-contain"
+                          width={640}
+                          height={480}
+                          className="max-h-48 max-w-full rounded-lg border border-white/10 object-contain"
                         />
                       </div>
                     )}
@@ -1153,9 +1160,11 @@ export function PostCard({ post }: { post: Post }) {
 
           {commentAttachment && (
             <div className="flex items-center gap-2 rounded-lg border border-indigo-500/30 bg-indigo-950/20 p-2">
-              <img
+              <AppImage
                 src={commentAttachment.url}
                 alt="Ek"
+                width={48}
+                height={48}
                 className="h-12 w-12 rounded object-cover border border-white/10"
               />
               <span className="flex-1 text-[11px] text-indigo-200">

@@ -1,6 +1,7 @@
 "use client";
 
 import React, { useEffect, useRef, useState } from "react";
+import { AppImage } from "./AppImage";
 import {
   Headphones,
   Send,
@@ -1203,9 +1204,11 @@ export function ChatAndRoomView() {
                     >
                       {isGroup ? (
                         conv.groupAvatarUrl ? (
-                          <img
+                          <AppImage
                             src={conv.groupAvatarUrl}
                             alt={displayTitle}
+                            width={36}
+                            height={36}
                             className="h-9 w-9 rounded-full object-cover shrink-0 border border-emerald-500/30"
                           />
                         ) : (
@@ -1216,9 +1219,11 @@ export function ChatAndRoomView() {
                       ) : (
                         <div className="relative shrink-0">
                           {p?.avatarUrl ? (
-                            <img
+                            <AppImage
                               src={p.avatarUrl}
                               alt={p.nickname}
+                              width={36}
+                              height={36}
                               className="h-9 w-9 rounded-full object-cover"
                             />
                           ) : (
@@ -1362,9 +1367,11 @@ export function ChatAndRoomView() {
                       className="relative cursor-pointer group"
                     >
                       {activeConv.groupAvatarUrl ? (
-                        <img
+                        <AppImage
                           src={activeConv.groupAvatarUrl}
                           alt={activeConv.groupName || "Grup"}
+                          width={36}
+                          height={36}
                           className="h-9 w-9 rounded-full object-cover border border-emerald-500/40 group-hover:opacity-80 transition"
                         />
                       ) : (
@@ -2046,10 +2053,12 @@ export function ChatAndRoomView() {
                           {m.attachment && (
                             <div className="mt-2">
                               {m.attachment.mimeType.startsWith("image/") ? (
-                                <img
+                                <AppImage
                                   src={m.attachment.dataUrl}
                                   alt={m.attachment.name}
-                                  className="max-h-48 rounded-xl border border-white/15 object-cover"
+                                  width={640}
+                                  height={480}
+                                  className="max-h-48 max-w-full rounded-xl border border-white/15 object-cover"
                                 />
                               ) : m.attachment.mimeType.startsWith("audio/") ? (
                                 <audio
@@ -2524,9 +2533,11 @@ export function ChatAndRoomView() {
                       >
                         <div className="flex items-center gap-3 min-w-0">
                           {u.avatarUrl ? (
-                            <img
+                            <AppImage
                               src={u.avatarUrl}
                               alt={u.nickname}
+                              width={36}
+                              height={36}
                               className="h-9 w-9 rounded-full object-cover shrink-0"
                             />
                           ) : (
@@ -2590,9 +2601,11 @@ export function ChatAndRoomView() {
           <div className="relative flex items-start justify-between gap-2 border-b border-emerald-500/20 pb-3">
             <div className="flex items-center gap-2.5 min-w-0">
               {listeningRoom.currentTrack?.artworkUrl ? (
-                <img
+                <AppImage
                   src={listeningRoom.currentTrack.artworkUrl}
                   alt={listeningRoom.currentTrack.title}
+                  width={44}
+                  height={44}
                   className="h-11 w-11 rounded-lg object-cover shrink-0 border border-white/10"
                 />
               ) : (

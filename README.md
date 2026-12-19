@@ -38,6 +38,17 @@ app using a short-lived, single-use server token.
 To publish a Windows x64 installer, update `electron-app/package.json`'s version
 and push a matching `v<version>` tag. The desktop release workflow builds the
 NSIS installer and publishes the auto-update metadata and artifacts.
+The installer has custom Versetone welcome and finish screens. Edit
+`electron-app/assets/installer-header.svg` and
+`electron-app/assets/installer-sidebar.svg` to change its artwork. Run
+`npm run assets:win` from `electron-app` to regenerate the Windows images.
+
+## App loading performance
+
+The shared web and desktop UI loads feature sections on demand and memoizes feed
+filters until their inputs change. Profile, track, and attachment images use
+Next.js image sizing and lazy loading. User-supplied image URLs and data URLs
+are intentionally not sent through a remote image optimizer.
 
 ## Host the API on your own PC
 

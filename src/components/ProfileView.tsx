@@ -1,6 +1,7 @@
 "use client";
 
 import React, { useEffect, useRef, useState } from "react";
+import { AppImage } from "./AppImage";
 import {
   Volume2,
   VolumeX,
@@ -456,9 +457,11 @@ export function ProfileView() {
             )}
             <div className="relative flex flex-col sm:flex-row sm:items-center gap-5">
               {user.avatarUrl ? (
-                <img
+                <AppImage
                   src={user.avatarUrl}
                   alt={user.nickname}
+                  width={80}
+                  height={80}
                   className="h-20 w-20 rounded-2xl object-cover border-2 border-indigo-500/40 shadow-lg"
                 />
               ) : (

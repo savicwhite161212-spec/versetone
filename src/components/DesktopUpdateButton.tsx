@@ -1,7 +1,7 @@
 "use client";
 
 import { Download, LoaderCircle, RotateCw } from "lucide-react";
-import { useEffect, useState, useSyncExternalStore } from "react";
+import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 
 type UpdateState = {
   status: "idle" | "checking" | "downloading" | "downloaded";
@@ -16,6 +16,7 @@ const getIsDesktopApp = () =>
 export function DesktopUpdateButton() {
   const [updateState, setUpdateState] = useState(IDLE_STATE);
   const [installing, setInstalling] = useState(false);
+  const updateEventVersionRef = useRef(0);
   const isDesktopApp = useSyncExternalStore(
     subscribeToNoDesktopEvents,
     getIsDesktopApp,
@@ -26,10 +27,15 @@ export function DesktopUpdateButton() {
     const desktop = window.versetoneDesktop;
     if (!desktop?.getUpdateState || !desktop.onUpdateState) return;
 
-    const unsubscribe = desktop.onUpdateState(setUpdateState);
+    const unsubscribe = desktop.onUpdateState((state) => {
+      updateEventVersionRef.current += 1;
+      setUpdateState(state);
+    });
     void desktop
       .getUpdateState()
-      .then(setUpdateState)
+      .then((state) => {
+        if (updateEventVersionRef.current === 0) setUpdateState(state);
+      })
       .catch((error) => {
         console.error("Güncelleme durumu alınamadı.", error);
       });
@@ -78,7 +84,7 @@ export function DesktopUpdateButton() {
           setInstalling(false);
         }
       }}
-      className={`pointer-events-auto inline-flex h-9 items-center gap-2 rounded-xl border px-2.5 text-xs font-medium shadow-lg backdrop-blur-md transition disabled:cursor-default disabled:opacity-80 ${
+      className={`pointer-events-auto inline-flex h-9 items-center gap-2 whitespace-nowrap rounded-xl border px-2.5 text-xs font-medium shadow-lg backdrop-blur-md transition disabled:cursor-default disabled:opacity-80 ${
         isReady
           ? "border-emerald-400/25 bg-[#151821]/90 text-emerald-200 hover:bg-emerald-500/15"
           : "border-white/10 bg-[#151821]/90 text-gray-200 hover:bg-white/10"

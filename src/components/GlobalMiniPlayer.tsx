@@ -1,6 +1,7 @@
 "use client";
 
 import React, { useEffect, useMemo, useRef, useState } from "react";
+import { AppImage } from "./AppImage";
 import {
   Heart,
   Music,
@@ -431,9 +432,11 @@ export function GlobalMiniPlayer() {
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div className="flex items-center gap-3 min-w-0 flex-1">
           {globalTrack.artworkUrl ? (
-            <img
+            <AppImage
               src={globalTrack.artworkUrl}
               alt={globalTrack.title}
+              width={36}
+              height={36}
               className="h-9 w-9 shrink-0 rounded-xl object-cover"
             />
           ) : (

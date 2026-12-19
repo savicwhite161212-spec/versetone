@@ -1,6 +1,7 @@
 "use client";
 
 import React from "react";
+import { AppImage } from "./AppImage";
 import Link from "next/link";
 import {
   Menu,
@@ -21,6 +22,7 @@ import {
   ShieldCheck,
   ListMusic,
   LifeBuoy,
+  MessageSquareText,
   UserCheck,
   Sun,
   Moon,
@@ -73,6 +75,9 @@ export function HamburgerDrawer() {
   } = useApp();
 
   const [showTicketModal, setShowTicketModal] = React.useState(false);
+  const [ticketMode, setTicketMode] = React.useState<"SUPPORT" | "FEEDBACK">(
+    "SUPPORT"
+  );
   const [showNotifs, setShowNotifs] = React.useState(false);
   const isDesktopApp = React.useSyncExternalStore(
     subscribeToDesktop,
@@ -220,7 +225,7 @@ export function HamburgerDrawer() {
 
         <div
           className={`pointer-events-auto flex min-w-0 items-center gap-1.5 ${
-            isDesktopApp ? "mr-32" : "mr-12"
+          isDesktopApp ? "mr-64" : "mr-12"
           }`}
           style={isDesktopApp ? ({ WebkitAppRegion: "no-drag" } as React.CSSProperties) : undefined}
         >
@@ -320,7 +325,7 @@ export function HamburgerDrawer() {
 
       {isDesktopApp && (
         <div
-          className="pointer-events-none fixed right-2 top-11 z-40"
+          className="pointer-events-none fixed right-28 top-12 z-50"
           style={{ WebkitAppRegion: "no-drag" } as React.CSSProperties}
         >
           <DesktopUpdateButton />
@@ -354,9 +359,11 @@ export function HamburgerDrawer() {
             className="flex items-center gap-2.5 min-w-0 flex-1 text-left rounded-lg p-1 -ml-1 hover:bg-white/5 transition"
           >
             {currentUser.avatarUrl ? (
-              <img
+              <AppImage
                 src={currentUser.avatarUrl}
                 alt={currentUser.nickname}
+                width={36}
+                height={36}
                 className="h-9 w-9 rounded-full object-cover border border-white/20 shrink-0"
               />
             ) : (
@@ -597,17 +604,34 @@ export function HamburgerDrawer() {
             ))}
           </div>
 
-          <button
-            type="button"
-            onClick={() => {
-              setShowTicketModal(true);
-              setDrawerOpen(false);
-            }}
-            className="flex w-full items-center justify-center gap-2 rounded-xl border border-indigo-500/30 bg-indigo-500/15 py-2 text-xs font-medium text-indigo-200 transition hover:bg-indigo-500/25"
-          >
-            <LifeBuoy className="h-3.5 w-3.5" />
-            <span>Destek Talebi (Ticket)</span>
-          </button>
+          <div className="grid grid-cols-2 gap-1.5">
+            <button
+              type="button"
+              onClick={() => {
+                setTicketMode("SUPPORT");
+                setTicketCategory("GENERAL");
+                setShowTicketModal(true);
+                setDrawerOpen(false);
+              }}
+              className="flex w-full items-center justify-center gap-2 rounded-xl border border-indigo-500/30 bg-indigo-500/15 py-2 text-xs font-medium text-indigo-200 transition hover:bg-indigo-500/25"
+            >
+              <LifeBuoy className="h-3.5 w-3.5" />
+              <span>Destek</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                setTicketMode("FEEDBACK");
+                setTicketCategory("GENERAL");
+                setShowTicketModal(true);
+                setDrawerOpen(false);
+              }}
+              className="flex w-full items-center justify-center gap-2 rounded-xl border border-emerald-500/30 bg-emerald-500/10 py-2 text-xs font-medium text-emerald-200 transition hover:bg-emerald-500/20"
+            >
+              <MessageSquareText className="h-3.5 w-3.5" />
+              <span>Geri Bildirim</span>
+            </button>
+          </div>
 
           {!isGuest || hasEnteredNickname ? (
             <button
@@ -646,7 +670,7 @@ export function HamburgerDrawer() {
               <div className="flex items-center gap-2 text-indigo-300">
                 <LifeBuoy className="h-4 w-4" />
                 <h3 className="text-sm font-semibold text-white">
-                  Destek Talebi (Ticket)
+                  {ticketMode === "FEEDBACK" ? "Geri Bildirim" : "Destek"}
                 </h3>
               </div>
               <button
@@ -662,12 +686,18 @@ export function HamburgerDrawer() {
               onSubmit={(e) => {
                 e.preventDefault();
                 if (!ticketReason.trim()) return;
-                createSupportTicket(ticketReason, ticketCategory);
+                createSupportTicket(
+                  ticketMode === "FEEDBACK"
+                    ? `Geri Bildirim: ${ticketReason.trim()}`
+                    : ticketReason,
+                  ticketMode === "FEEDBACK" ? "GENERAL" : ticketCategory
+                );
                 setTicketReason("");
+                setShowTicketModal(false);
               }}
               className="space-y-3"
             >
-              <div className="grid grid-cols-2 gap-2">
+              {ticketMode === "SUPPORT" && <div className="grid grid-cols-2 gap-2">
                 <button
                   type="button"
                   onClick={() => setTicketCategory("GENERAL")}
@@ -690,14 +720,16 @@ export function HamburgerDrawer() {
                 >
                   Şifre / Kilit Sıfırlama
                 </button>
-              </div>
+              </div>}
 
               <textarea
                 rows={3}
                 value={ticketReason}
                 onChange={(e) => setTicketReason(e.target.value)}
                 placeholder={
-                  ticketCategory === "JOURNAL_RESET"
+                  ticketMode === "FEEDBACK"
+                    ? "Önerini, düşünceni veya deneyimini paylaş..."
+                    : ticketCategory === "JOURNAL_RESET"
                     ? "Günlük / Düşüncelerim şifre sıfırlama talebini yaz..."
                     : "İstediğin konu, sorun veya öneriyi buraya yaz..."
                 }

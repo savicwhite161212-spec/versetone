@@ -1,0 +1,32 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="164" height="314" viewBox="0 0 164 314">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#171d30"/>
+      <stop offset=".58" stop-color="#101522"/>
+      <stop offset="1" stop-color="#0b1119"/>
+    </linearGradient>
+    <linearGradient id="line" x1="0" y1="0" x2="1" y2="0">
+      <stop stop-color="#8d8dff"/>
+      <stop offset="1" stop-color="#5ae0bc"/>
+    </linearGradient>
+  </defs>
+  <rect width="164" height="314" fill="url(#bg)"/>
+  <circle cx="151" cy="48" r="72" fill="#7778ff" opacity=".09"/>
+  <circle cx="5" cy="277" r="76" fill="#50d6b8" opacity=".07"/>
+  <path d="M-26 200c35-30 65-30 91 0s56 29 111-8v2c-54 42-91 44-119 9s-52-30-83 2z" fill="url(#line)" opacity=".55"/>
+  <path d="M-20 215c31-23 56-23 79 1s57 31 117-6v2c-59 42-98 36-122 9s-43-25-74-4z" fill="#7579ff" opacity=".25"/>
+  <g fill="#c6d0f0" opacity=".55">
+    <circle cx="27" cy="58" r="1.2"/><circle cx="134" cy="88" r="1.4"/>
+    <circle cx="115" cy="44" r="1"/><circle cx="41" cy="122" r="1.1"/>
+    <circle cx="137" cy="160" r="1"/><circle cx="23" cy="254" r="1.2"/>
+  </g>
+  <rect x="47" y="67" width="70" height="70" rx="22" fill="#7778ff" opacity=".16"/>
+  <rect x="52" y="72" width="60" height="60" rx="18" fill="#121a29" stroke="#9a9cff" stroke-opacity=".28"/>
+  <path d="M66 103v-8m8 18V87m8 16V81m8 28V91m8 12v-5" fill="none" stroke="url(#line)" stroke-linecap="round" stroke-width="5"/>
+  <text x="82" y="166" fill="#f6f7ff" font-family="Segoe UI, Arial, sans-serif" font-size="14" font-weight="700" letter-spacing=".3" text-anchor="middle">Versetone</text>
+  <text x="82" y="183" fill="#b5bfd4" font-family="Segoe UI, Arial, sans-serif" font-size="8" letter-spacing="1.1" text-anchor="middle">AYNI RİTİMDE</text>
+  <path d="M48 201h68" stroke="url(#line)" stroke-width="1" opacity=".6"/>
+  <text x="82" y="229" fill="#dbe2f2" font-family="Segoe UI, Arial, sans-serif" font-size="9" text-anchor="middle">Dinle. Paylaş.</text>
+  <text x="82" y="244" fill="#dbe2f2" font-family="Segoe UI, Arial, sans-serif" font-size="9" text-anchor="middle">Birlikte keşfet.</text>
+  <text x="82" y="291" fill="#74809a" font-family="Segoe UI, Arial, sans-serif" font-size="7" letter-spacing="1.2" text-anchor="middle">MASAÜSTÜ UYGULAMASI</text>
+</svg>

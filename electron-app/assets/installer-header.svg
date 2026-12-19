@@ -1,0 +1,20 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="150" height="57" viewBox="0 0 150 57">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#111727"/>
+      <stop offset="1" stop-color="#0b1019"/>
+    </linearGradient>
+    <linearGradient id="accent" x1="0" y1="0" x2="1" y2="0">
+      <stop stop-color="#8b8bff"/>
+      <stop offset="1" stop-color="#57d8bd"/>
+    </linearGradient>
+  </defs>
+  <rect width="150" height="57" fill="url(#bg)"/>
+  <path d="M0 55h150v2H0z" fill="url(#accent)"/>
+  <circle cx="142" cy="8" r="30" fill="#7778ff" opacity=".08"/>
+  <circle cx="128" cy="48" r="21" fill="#52d9bb" opacity=".06"/>
+  <rect x="10" y="12" width="33" height="33" rx="10" fill="#7778ff" opacity=".18"/>
+  <path d="M17 29v-5m6 11V21m6 8v-9m6 13V25" fill="none" stroke="url(#accent)" stroke-linecap="round" stroke-width="3"/>
+  <text x="50" y="31" fill="#f3f5ff" font-family="Segoe UI, Arial, sans-serif" font-size="12" font-weight="700" letter-spacing=".1">VERSETONE</text>
+  <text x="50" y="42" fill="#aab4ca" font-family="Segoe UI, Arial, sans-serif" font-size="7" letter-spacing=".5">SOHBET · MÜZİK · TOPLULUK</text>
+</svg>

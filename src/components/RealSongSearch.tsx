@@ -1,6 +1,7 @@
 "use client";
 
 import React, { useState } from "react";
+import { AppImage } from "./AppImage";
 import { Search, Music, Loader2 } from "lucide-react";
 import { TrackInfo } from "@/types/persona";
 import { extractSpotifyTrackId, extractYouTubeId } from "@/lib/constants";
@@ -178,9 +179,11 @@ export function RealSongSearch({
               className="flex w-full items-center gap-2.5 rounded-lg p-1.5 text-left transition hover:bg-white/10 disabled:opacity-60"
             >
               {t.artworkUrl ? (
-                <img
+                <AppImage
                   src={t.artworkUrl}
                   alt={t.title}
+                  width={32}
+                  height={32}
                   className="h-8 w-8 rounded object-cover shrink-0"
                 />
               ) : (

@@ -1,6 +1,7 @@
 "use client";
 
 import React, { useState } from "react";
+import { AppImage } from "./AppImage";
 import {
   User,
   Image as ImageIcon,
@@ -487,9 +488,11 @@ export function SettingsView() {
         >
           <div className="flex items-center gap-4">
             {currentUser.avatarUrl ? (
-              <img
+              <AppImage
                 src={currentUser.avatarUrl}
                 alt="Avatar"
+                width={64}
+                height={64}
                 className="h-16 w-16 rounded-2xl object-cover border border-white/20"
               />
             ) : (

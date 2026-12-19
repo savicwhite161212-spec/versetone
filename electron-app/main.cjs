@@ -790,14 +790,16 @@ function configureAutoUpdates() {
   autoUpdater.on("update-not-available", () => {
     publishUpdateState({ status: "idle", percent: 0 });
   });
-  void autoUpdater.checkForUpdates().catch((error) => {
-    console.error("Versetone güncellemesi kontrol edilemedi.", error);
-  });
-  setInterval(() => {
+  const checkForUpdates = () => {
+    if (updateState.status !== "idle") return;
     void autoUpdater.checkForUpdates().catch((error) => {
       console.error("Versetone güncellemesi kontrol edilemedi.", error);
+      publishUpdateState({ status: "idle", percent: 0 });
     });
-  }, 60 * 60 * 1000).unref();
+  };
+  app.on("browser-window-focus", checkForUpdates);
+  checkForUpdates();
+  setInterval(checkForUpdates, 5 * 60 * 1000).unref();
 }
 
 app.whenReady().then(async () => {

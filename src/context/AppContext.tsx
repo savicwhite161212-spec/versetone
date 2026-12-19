@@ -62,6 +62,8 @@ interface AppContextValue {
   setShowCreateModal: (v: boolean) => void;
 
   // Auth / Onboarding
+  isAppReady: boolean;
+  isRemoteLoaded: boolean;
   isGuest: boolean;
   hasEnteredNickname: boolean;
   currentEmail: string | null;
@@ -1127,6 +1129,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   };
 
   const [isHydrated, setIsHydrated] = useState(false);
+  const [isAppReady, setIsAppReady] = useState(false);
   const [isRemoteLoaded, setIsRemoteLoaded] = useState(false);
   const lastRemoteJsonRef = useRef<string>("");
   const lastAdminJsonRef = useRef<string>("");
@@ -1943,7 +1946,10 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   useEffect(() => {
     if (!isHydrated || restoredSessionRef.current) return;
     restoredSessionRef.current = true;
-    void fetch("/api/account", { cache: "no-store" })
+    void fetch("/api/account", {
+      cache: "no-store",
+      signal: AbortSignal.timeout(8000),
+    })
       .then(async (response) => {
         if (!response.ok) return null;
         return (await response.json()) as {
@@ -1965,6 +1971,9 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       })
       .catch((error) => {
         console.error("Oturum geri yüklenemedi.", error);
+      })
+      .finally(() => {
+        setIsAppReady(true);
       });
   }, [isHydrated]);
 
@@ -6941,6 +6950,8 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   return (
     <AppContext.Provider
       value={{
+        isAppReady,
+        isRemoteLoaded,
         activeSection,
         setActiveSection,
         activeSubTab,

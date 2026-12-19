@@ -1,6 +1,7 @@
 "use client";
 
 import React, { useEffect, useRef, useState } from "react";
+import { AppImage } from "./AppImage";
 import {
   Headphones,
   Pause,
@@ -743,9 +744,11 @@ export function ListeningRoomAudioHost() {
               className="flex items-center gap-2.5 min-w-0 flex-1 text-left hover:opacity-85 transition"
             >
               {trk.artworkUrl ? (
-                <img
+                <AppImage
                   src={trk.artworkUrl}
                   alt={trk.title}
+                  width={36}
+                  height={36}
                   className="h-9 w-9 shrink-0 rounded-xl object-cover border border-white/10"
                 />
               ) : (

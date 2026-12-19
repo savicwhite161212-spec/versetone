@@ -1,6 +1,7 @@
 "use client";
 
 import React, { useState } from "react";
+import { AppImage } from "./AppImage";
 import {
   ListMusic,
   Plus,
@@ -638,9 +639,11 @@ export function PlaylistsView() {
                     >
                       <div className="flex items-center gap-3 min-w-0">
                         {t.artworkUrl ? (
-                          <img
+                          <AppImage
                             src={t.artworkUrl}
                             alt={t.title}
+                            width={32}
+                            height={32}
                             className="h-8 w-8 rounded object-cover shrink-0"
                           />
                         ) : (
