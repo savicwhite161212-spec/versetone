@@ -325,7 +325,7 @@ export function HamburgerDrawer() {
 
       {isDesktopApp && (
         <div
-          className="pointer-events-none fixed right-28 top-12 z-50"
+          className="pointer-events-none fixed right-28 top-3 z-50"
           style={{ WebkitAppRegion: "no-drag" } as React.CSSProperties}
         >
           <DesktopUpdateButton />
