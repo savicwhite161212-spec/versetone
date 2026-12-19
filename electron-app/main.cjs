@@ -9,6 +9,7 @@ const {
   globalShortcut,
   ipcMain,
   Menu,
+  Notification,
   safeStorage,
   session,
   shell,
@@ -31,6 +32,7 @@ let mainPageLoaded = false;
 let appStartupComplete = false;
 let pendingWindowShow = false;
 let pendingAuthHandoff;
+let pendingConversationOpenId;
 let queuedAuthDeepLink;
 let updateState = { status: "idle", percent: 0 };
 let isQuitting = false;
@@ -505,6 +507,13 @@ function createMainWindow() {
       mainWindow.webContents.send("versetone:auth-handoff", pendingAuthHandoff);
       pendingAuthHandoff = null;
     }
+    if (pendingConversationOpenId) {
+      mainWindow.webContents.send(
+        "versetone:open-conversation",
+        pendingConversationOpenId
+      );
+      pendingConversationOpenId = null;
+    }
   });
   mainWindow.webContents.on("did-fail-load", (_event, code, description, url, isMainFrame) => {
     if (
@@ -564,6 +573,48 @@ function configurePermissions() {
   );
 }
 
+function registerMessageNotificationHandler() {
+  ipcMain.on("versetone:show-message-notification", (event, payload) => {
+    if (
+      !isTrustedMainWindowRequest(event) ||
+      !Notification.isSupported() ||
+      !mainWindow ||
+      mainWindow.isFocused() ||
+      !payload ||
+      typeof payload.conversationId !== "string" ||
+      payload.conversationId.length > 200 ||
+      typeof payload.title !== "string" ||
+      typeof payload.body !== "string"
+    ) {
+      return;
+    }
+
+    const title = payload.title.trim().slice(0, 100);
+    const body = payload.body.trim().slice(0, 240);
+    if (!title || !body) return;
+
+    const notification = new Notification({
+      title,
+      body,
+      icon: APP_ICON,
+      silent: payload.silent === true,
+    });
+    notification.on("click", () => {
+      if (!mainWindow || mainWindow.isDestroyed()) return;
+      pendingConversationOpenId = payload.conversationId;
+      showMainWindow();
+      if (mainPageLoaded) {
+        mainWindow.webContents.send(
+          "versetone:open-conversation",
+          pendingConversationOpenId
+        );
+        pendingConversationOpenId = null;
+      }
+    });
+    notification.show();
+  });
+}
+
 function publishUpdateState(nextState) {
   updateState = nextState;
   if (
@@ -576,7 +627,7 @@ function publishUpdateState(nextState) {
   }
 }
 
-function isTrustedUpdateRequest(event) {
+function isTrustedMainWindowRequest(event) {
   return Boolean(
     mainWindow &&
       event.sender === mainWindow.webContents &&
@@ -647,7 +698,7 @@ function toElectronAccelerator(combo) {
 }
 
 function registerGlobalShortcuts(event, shortcuts) {
-  if (!isTrustedUpdateRequest(event)) {
+  if (!isTrustedMainWindowRequest(event)) {
     throw new Error("Küresel kısayol isteği reddedildi.");
   }
   for (const accelerator of registeredGlobalShortcuts) {
@@ -696,7 +747,7 @@ function registerGlobalShortcuts(event, shortcuts) {
 }
 
 async function saveServerBackup(event, backup) {
-  if (!isTrustedUpdateRequest(event)) {
+  if (!isTrustedMainWindowRequest(event)) {
     throw new Error("Sunucu yedeği kaydetme isteği reddedildi.");
   }
   if (
@@ -735,14 +786,14 @@ function registerUpdateHandlers() {
   );
 
   ipcMain.handle("versetone:get-update-state", (event) => {
-    if (!isTrustedUpdateRequest(event)) {
+    if (!isTrustedMainWindowRequest(event)) {
       throw new Error("Güncelleme bilgisine erişim reddedildi.");
     }
     return updateState;
   });
 
   ipcMain.handle("versetone:check-updates", (event) => {
-    if (!isTrustedUpdateRequest(event)) {
+    if (!isTrustedMainWindowRequest(event)) {
       throw new Error("Güncelleme denetimi isteği reddedildi.");
     }
     if (!app.isPackaged || updateState.status !== "idle") return false;
@@ -755,7 +806,7 @@ function registerUpdateHandlers() {
   });
 
   ipcMain.handle("versetone:install-update", (event) => {
-    if (!isTrustedUpdateRequest(event)) {
+    if (!isTrustedMainWindowRequest(event)) {
       throw new Error("Güncelleme yükleme isteği reddedildi.");
     }
     if (updateState.status !== "downloaded") return false;
@@ -838,6 +889,7 @@ app.whenReady().then(async () => {
     }
   });
   configurePermissions();
+  registerMessageNotificationHandler();
   registerScreenPickerHandlers();
   registerUpdateHandlers();
   try {

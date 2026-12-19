@@ -74,6 +74,8 @@ export function SettingsView() {
     activeSubTab,
     setActiveSubTab,
   } = useApp();
+  const isDesktopApp =
+    typeof window !== "undefined" && window.versetoneDesktop?.isDesktopApp;
 
   const [recordingShortcut, setRecordingShortcut] = useState<
     "playPause" | "nextTrack" | "prevTrack" | "toggleMute" | "toggleDeafen" | null
@@ -1366,9 +1368,13 @@ export function SettingsView() {
             </label>
             <label className="flex items-center justify-between gap-3 rounded-xl border border-white/10 bg-[#0F1115] px-4 py-3 text-xs cursor-pointer">
               <div>
-                <div className="font-medium text-white">Masaüstü / Tarayıcı Bildirimleri</div>
+                <div className="font-medium text-white">
+                  Masaüstü / Tarayıcı Bildirimleri
+                </div>
                 <div className="text-[11px] text-gray-400">
-                  Başka bir sekmedeyken yeni mesaj geldiğinde tarayıcı bildirimi gösterir.
+                  {isDesktopApp
+                    ? "Oyun oynarken de görünmesi için Windows masaüstü bildirimi gösterir."
+                    : "Başka bir sekmedeyken yeni mesaj geldiğinde tarayıcı bildirimi gösterir."}
                 </div>
               </div>
               <input

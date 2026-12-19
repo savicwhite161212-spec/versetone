@@ -91,6 +91,10 @@ export function AppShell() {
     isGuest,
     isAppReady,
     isRemoteLoaded,
+    desktopNotificationsEnabled,
+    doNotDisturb,
+    muteUiSounds,
+    mutedConvIds,
     openProfile,
     savedPostIds,
     feedBackgroundUrl,
@@ -209,6 +213,25 @@ export function AppShell() {
     setIncomingMessageToasts((previous) =>
       [...previous, ...newMessages].slice(-4)
     );
+    const desktop = window.versetoneDesktop;
+    if (desktop?.isDesktopApp && desktopNotificationsEnabled && !doNotDisturb) {
+      const latestByConversation = new Map(
+        newMessages
+          .filter((message) => !mutedConvIds.includes(message.conversationId))
+          .map((message) => [message.conversationId, message])
+      );
+      for (const message of [...latestByConversation.values()].slice(-3)) {
+        desktop.showMessageNotification({
+          conversationId: message.conversationId,
+          title: message.sender,
+          body:
+            message.conversationLabel === "Sohbet"
+              ? `Sana yeni mesaj gönderdi: ${message.preview}`
+              : `${message.conversationLabel}: ${message.preview}`,
+          silent: muteUiSounds,
+        });
+      }
+    }
     for (const message of newMessages) {
       const oldTimer = toastTimersRef.current.get(message.id);
       if (oldTimer) clearTimeout(oldTimer);
@@ -227,7 +250,20 @@ export function AppShell() {
     currentUser.id,
     conversations,
     users,
+    desktopNotificationsEnabled,
+    doNotDisturb,
+    muteUiSounds,
+    mutedConvIds,
   ]);
+
+  useEffect(() => {
+    const desktop = window.versetoneDesktop;
+    if (!desktop?.isDesktopApp) return;
+    return desktop.onOpenConversation((conversationId) => {
+      setActiveConversationId(conversationId);
+      setActiveSection("CHAT");
+    });
+  }, [setActiveConversationId, setActiveSection]);
 
   useEffect(
     () => () => {

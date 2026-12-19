@@ -5513,19 +5513,49 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     }
   });
 
+  useEffect(() => {
+    if (!window.versetoneDesktop?.isDesktopApp) return;
+    let shouldEnable = false;
+    try {
+      const savedPreference = localStorage.getItem(
+        "satir_arasi_desktop_notifs_v1"
+      );
+      if (savedPreference === "0") return;
+      if (savedPreference === null) {
+        localStorage.setItem("satir_arasi_desktop_notifs_v1", "1");
+      }
+      shouldEnable = savedPreference === null || savedPreference === "1";
+    } catch (error) {
+      console.error("Masaüstü bildirim tercihi kaydedilemedi.", error);
+      shouldEnable = true;
+    }
+    if (!shouldEnable) return;
+    const enableFrame = window.requestAnimationFrame(() => {
+      setDesktopNotificationsEnabled(true);
+    });
+    return () => window.cancelAnimationFrame(enableFrame);
+  }, []);
+
   const toggleDesktopNotifications = async () => {
-    if (typeof window === "undefined" || typeof Notification === "undefined") {
+    if (typeof window === "undefined") {
+      showToast("Masaüstü bildirimleri bu ortamda kullanılamıyor.");
+      return;
+    }
+    const isDesktopApp = window.versetoneDesktop?.isDesktopApp;
+    if (!isDesktopApp && typeof Notification === "undefined") {
       showToast("Tarayıcın masaüstü bildirimlerini desteklemiyor.");
       return;
     }
     if (!desktopNotificationsEnabled) {
-      let perm = Notification.permission;
-      if (perm === "default") {
-        perm = await Notification.requestPermission();
-      }
-      if (perm !== "granted") {
-        showToast("Tarayıcı bildirim izni verilmedi.");
-        return;
+      if (!isDesktopApp) {
+        let perm = Notification.permission;
+        if (perm === "default") {
+          perm = await Notification.requestPermission();
+        }
+        if (perm !== "granted") {
+          showToast("Tarayıcı bildirim izni verilmedi.");
+          return;
+        }
       }
       setDesktopNotificationsEnabled(true);
       try {
@@ -5557,7 +5587,12 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
 
   const lastNotifiedMsgIdRef = useRef<string>("");
   useEffect(() => {
-    if (!desktopNotificationsEnabled || typeof window === "undefined" || typeof Notification === "undefined") {
+    if (
+      !desktopNotificationsEnabled ||
+      typeof window === "undefined" ||
+      window.versetoneDesktop?.isDesktopApp ||
+      typeof Notification === "undefined"
+    ) {
       return;
     }
     if (Notification.permission !== "granted") return;

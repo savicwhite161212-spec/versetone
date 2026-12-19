@@ -48,6 +48,15 @@ if (!isScreenPicker) {
       };
     },
     installUpdate: () => ipcRenderer.invoke("versetone:install-update"),
+    showMessageNotification: (notification) =>
+      ipcRenderer.send("versetone:show-message-notification", notification),
+    onOpenConversation: (callback) => {
+      const listener = (_event, conversationId) => callback(conversationId);
+      ipcRenderer.on("versetone:open-conversation", listener);
+      return () => {
+        ipcRenderer.removeListener("versetone:open-conversation", listener);
+      };
+    },
     saveServerBackup: (backup) =>
       ipcRenderer.invoke("versetone:save-server-backup", backup),
     setGlobalShortcuts: (shortcuts) =>

@@ -34,6 +34,8 @@ installed through the app updater after a user-confirmed restart. From the
 desktop app's login/register dialog, users can open the website to sign in or
 register. Afterward, the site asks before returning the account to the desktop
 app using a short-lived, single-use server token.
+When enabled, incoming messages show a Windows notification while the app is
+unfocused; clicking it opens the relevant conversation.
 
 To publish a Windows x64 installer, update `electron-app/package.json`'s version
 and push a matching `v<version>` tag. The desktop release workflow builds the

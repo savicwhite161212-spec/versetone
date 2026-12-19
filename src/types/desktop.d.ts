@@ -29,6 +29,13 @@ interface VersetoneDesktopApi {
     }) => void
   ) => () => void;
   installUpdate: () => Promise<boolean>;
+  showMessageNotification: (notification: {
+    conversationId: string;
+    title: string;
+    body: string;
+    silent: boolean;
+  }) => void;
+  onOpenConversation: (callback: (conversationId: string) => void) => () => void;
   saveServerBackup: (backup: unknown) => Promise<boolean>;
   setGlobalShortcuts: (
     shortcuts: Record<string, string>
