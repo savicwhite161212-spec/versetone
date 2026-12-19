@@ -5,6 +5,10 @@ const desktopBackendUrl = process.env.VERSETONE_DESKTOP_BACKEND_URL?.replace(
   /\/+$/,
   ""
 );
+const homeServerUrl = process.env.VERSETONE_HOME_SERVER_URL?.trim().replace(
+  /\/+$/,
+  ""
+);
 
 const nextConfig: NextConfig = {
   ...(isDesktopBuild
@@ -14,15 +18,21 @@ const nextConfig: NextConfig = {
       }
     : {}),
   async rewrites() {
-    if (!isDesktopBuild) return [];
-    if (!desktopBackendUrl) {
-      throw new Error("Desktop build requires VERSETONE_DESKTOP_BACKEND_URL.");
+    const apiBackendUrl = isDesktopBuild ? desktopBackendUrl : homeServerUrl;
+    if (!apiBackendUrl) {
+      if (isDesktopBuild) {
+        throw new Error("Desktop build requires VERSETONE_DESKTOP_BACKEND_URL.");
+      }
+      return [];
+    }
+    if (!/^https:\/\//i.test(apiBackendUrl)) {
+      throw new Error("The Versetone API backend URL must use HTTPS.");
     }
     return {
       beforeFiles: [
         {
           source: "/api/:path*",
-          destination: `${desktopBackendUrl}/api/:path*`,
+          destination: `${apiBackendUrl}/api/:path*`,
         },
       ],
       afterFiles: [],
@@ -56,6 +66,10 @@ const nextConfig: NextConfig = {
     ];
   },
   env: {
+    NEXT_PUBLIC_API_URL:
+      !isDesktopBuild && homeServerUrl
+        ? ""
+        : process.env.NEXT_PUBLIC_API_URL || "",
     NEXT_PUBLIC_GOOGLE_CLIENT_ID:
       process.env.NEXT_PUBLIC_GOOGLE_CLIENT_ID ||
       "543113429092-l9eh0qf00a4fij45b3bao2a3t037ofd2.apps.googleusercontent.com",

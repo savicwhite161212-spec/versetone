@@ -1,6 +1,6 @@
 {
   "name": "versetone-desktop",
-  "version": "1.0.13",
+  "version": "1.0.14",
   "description": "Versetone desktop application",
   "private": true,
   "author": "Versetone",
@@ -16,7 +16,8 @@
   "devDependencies": {
     "electron": "^45.8.0",
     "electron-builder": "^26.18.0",
-    "png-to-ico": "^2.1.8"
+    "png-to-ico": "^2.1.8",
+    "sharp": "^0.35.6"
   },
   "build": {
     "appId": "app.versetone.desktop",
@@ -70,8 +71,16 @@
       "oneClick": false,
       "allowToChangeInstallationDirectory": false,
       "include": "scripts/installer.nsh",
+      "installerIcon": "assets/icon.ico",
+      "uninstallerIcon": "assets/icon.ico",
+      "installerHeaderIcon": "assets/icon.ico",
       "installerHeader": "assets/installer-header.bmp",
       "installerSidebar": "assets/installer-sidebar.bmp",
+      "installerLanguages": [
+        "tr_TR"
+      ],
+      "language": "1055",
+      "multiLanguageInstaller": false,
       "createDesktopShortcut": true,
       "createStartMenuShortcut": true,
       "shortcutName": "Versetone"

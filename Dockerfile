@@ -11,6 +11,8 @@ COPY . .
 
 # Build Next.js production bundle
 ENV NEXT_TELEMETRY_DISABLED=1
+ARG NEXT_PUBLIC_GOOGLE_CLIENT_ID
+ENV NEXT_PUBLIC_GOOGLE_CLIENT_ID=${NEXT_PUBLIC_GOOGLE_CLIENT_ID}
 RUN npm run build
 
 # Ensure runtime cache directory is writable by non-root HF Spaces user (uid 1000)

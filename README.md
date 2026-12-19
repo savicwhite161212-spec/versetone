@@ -39,6 +39,46 @@ To publish a Windows x64 installer, update `electron-app/package.json`'s version
 and push a matching `v<version>` tag. The desktop release workflow builds the
 NSIS installer and publishes the auto-update metadata and artifacts.
 
+## Host the API on your own PC
+
+The website and its domain can stay on Vercel while API requests are proxied to
+a Versetone server running on your PC. The PC must stay powered on and
+connected to the internet. This setup uses a local Redis database and Tailscale
+Funnel to publish a stable HTTPS endpoint; Funnel has its own bandwidth limits,
+so this does not remove every third-party or network limit.
+
+1. Install Docker Desktop and Tailscale on the PC. Sign in to Tailscale and
+   enable HTTPS and Funnel for the device in the Tailscale admin console.
+2. Run `.\scripts\start-home-server.ps1` once. It creates `.env.home` with
+   private database/session secrets, starts the local server and Redis, and
+   keeps Redis data in a Docker volume. Add the Google client ID and email
+   provider values to `.env.home`; email verification requires a Resend API
+   key and a verified sender address.
+3. If you want to move the existing Redis data, do it during a maintenance
+   window before exposing the new server:
+
+   ```powershell
+   node scripts\migrate-home-redis.cjs
+   ```
+
+   The command requires a direct `REDIS_URL` in `.env.local` (or
+   `VERSETONE_SOURCE_REDIS_URL`) and asks you to type `COPY`. It refuses to
+   overwrite a non-empty local Redis database.
+4. Run `.\scripts\start-home-server.ps1 -EnablePublicAccess`. Copy the
+   `https://…ts.net` endpoint it prints into the Vercel project's
+   `VERSETONE_HOME_SERVER_URL` Production environment variable, then redeploy.
+   The browser domain remains on Vercel; Next.js proxies `/api/*` to the home
+   server.
+5. To return API hosting to Vercel, remove `VERSETONE_HOME_SERVER_URL` from the
+   Vercel project and redeploy before stopping the PC server with
+   `.\scripts\stop-home-server.ps1`.
+
+The Funnel hostname is stable for the signed-in Tailscale device, but it is a
+public API endpoint. Keep the PC and Docker volume secure, use a unique
+Tailscale account, and do not share `.env.home`. The local server's Redis data
+is separate from Vercel's existing database until you run the explicit
+migration above.
+
 ## Getting Started
 
 First, run the development server:

@@ -1,12 +1,12 @@
 !macro customWelcomePage
-  !define MUI_WELCOMEPAGE_TITLE "Versetone'a hos geldin"
-  !define MUI_WELCOMEPAGE_TEXT "Versetone'u bilgisayarina kurarak topluluguna katilabilirsin.$\r$\n$\r$\nMevcut kurulumun varsa uygulama onun uzerine guncellenecektir."
+  !define MUI_WELCOMEPAGE_TITLE "Versetone kurulumuna hoş geldin"
+  !define MUI_WELCOMEPAGE_TEXT "Versetone'u bilgisayarına kurarak uygulamayı kullanmaya başlayabilirsin.$\r$\n$\r$\nMevcut kurulumun varsa ayarların korunarak güncellenecektir."
   !insertmacro MUI_PAGE_WELCOME
 !macroend
 
 !macro customFinishPage
-  !define MUI_FINISHPAGE_TITLE "Versetone hazir"
-  !define MUI_FINISHPAGE_TEXT "Kurulum tamamlandi. Topluluguna donmeye hazirsin."
+  !define MUI_FINISHPAGE_TITLE "Versetone kullanıma hazır"
+  !define MUI_FINISHPAGE_TEXT "Kurulum tamamlandı. Versetone'u şimdi açıp sohbetlerine dönebilirsin."
   !define MUI_FINISHPAGE_RUN
   !define MUI_FINISHPAGE_RUN_FUNCTION "StartApp"
   Function StartApp

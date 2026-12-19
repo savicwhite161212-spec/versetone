@@ -553,6 +553,21 @@ export function ChatAndRoomView() {
     myConversations.find((c) => c.id === activeConversationId) ||
     displayedConversations[0] ||
     myConversations[0];
+  const activeTypingUsers = activeConv
+    ? typingByConv[activeConv.id] || []
+    : [];
+  const typingNames = activeTypingUsers.slice(0, 2).map((user) => user.nickname);
+  const formattedTypingNames =
+    typingNames.length === 2
+      ? `${typingNames[0]} ve ${typingNames[1]}`
+      : typingNames[0] || "";
+  const otherTypingCount = activeTypingUsers.length - typingNames.length;
+  const typingMessage =
+    activeTypingUsers.length === 1
+      ? `${formattedTypingNames} yazıyor`
+      : activeTypingUsers.length > 1
+        ? `${formattedTypingNames}${otherTypingCount > 0 ? ` ve ${otherTypingCount} kişi daha` : ""} yazıyor`
+        : "";
   const peer =
     activeConv && !activeConv.isGroup
       ? users.find((u) => u.id === getOtherPeerId(activeConv))
@@ -2218,16 +2233,23 @@ export function ChatAndRoomView() {
                 )}
               </div>
 
-              {/* Yazıyor... Göstergesi */}
-              {activeConv &&
-                (typingByConv[activeConv.id] || []).length > 0 && (
-                  <div className="px-4 py-1 text-[11px] italic text-emerald-300/90">
-                    {(typingByConv[activeConv.id] || [])
-                      .map((t) => t.nickname)
-                      .join(", ")}{" "}
-                    yazıyor...
-                  </div>
-                )}
+              {typingMessage && (
+                <div
+                  aria-live="polite"
+                  aria-atomic="true"
+                  className="flex min-h-8 items-center gap-2 border-t border-white/5 bg-[#11141b] px-4 py-1 text-[11px] text-emerald-200/90"
+                >
+                  <span
+                    className="flex h-4 items-center gap-0.5"
+                    aria-hidden="true"
+                  >
+                    <span className="h-1 w-1 animate-bounce rounded-full bg-emerald-300 [animation-delay:-0.24s] motion-reduce:animate-none" />
+                    <span className="h-1 w-1 animate-bounce rounded-full bg-emerald-300 [animation-delay:-0.12s] motion-reduce:animate-none" />
+                    <span className="h-1 w-1 animate-bounce rounded-full bg-emerald-300 motion-reduce:animate-none" />
+                  </span>
+                  <span>{typingMessage}…</span>
+                </div>
+              )}
 
               {/* Mesaj, Dosya & Şarkı Gönderme Kutusu */}
               <form
