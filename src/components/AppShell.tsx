@@ -131,7 +131,20 @@ export function AppShell() {
     new Map()
   );
   const [showStartupScreen, setShowStartupScreen] = useState(true);
+  const [startupLeaving, setStartupLeaving] = useState(false);
+  const [startupPhase, setStartupPhase] = useState(0);
   const startupStartedAtRef = useRef<number | null>(null);
+
+  useEffect(() => {
+    if (!showStartupScreen) return;
+    const timers = [
+      window.setTimeout(() => setStartupPhase(1), 420),
+      window.setTimeout(() => setStartupPhase(2), 820),
+    ];
+    return () => {
+      timers.forEach((timer) => window.clearTimeout(timer));
+    };
+  }, [showStartupScreen]);
 
   useEffect(() => {
     if (startupStartedAtRef.current === null) {
@@ -140,18 +153,24 @@ export function AppShell() {
     if (!isAppReady) return;
     if (!isGuest && !isRemoteLoaded) {
       const fallbackTimer = window.setTimeout(
-        () => setShowStartupScreen(false),
+        () => setStartupLeaving(true),
         8000
       );
       return () => window.clearTimeout(fallbackTimer);
     }
     const delay = Math.max(
       0,
-      650 - (Date.now() - startupStartedAtRef.current)
+      1100 - (Date.now() - startupStartedAtRef.current)
     );
-    const timer = window.setTimeout(() => setShowStartupScreen(false), delay);
-    return () => window.clearTimeout(timer);
+    const leaveTimer = window.setTimeout(() => setStartupLeaving(true), delay);
+    return () => window.clearTimeout(leaveTimer);
   }, [isAppReady, isGuest, isRemoteLoaded]);
+
+  useEffect(() => {
+    if (!startupLeaving) return;
+    const hideTimer = window.setTimeout(() => setShowStartupScreen(false), 420);
+    return () => window.clearTimeout(hideTimer);
+  }, [startupLeaving]);
 
   useEffect(() => {
     if (!isAppReady || (!isGuest && !isRemoteLoaded)) return;
@@ -738,36 +757,55 @@ export function AppShell() {
         <div
           aria-label="Versetone açılıyor"
           aria-live="polite"
-          className="fixed inset-0 z-[300] flex min-h-[100dvh] items-center justify-center overflow-hidden bg-[#090b10] text-white"
+          className={`fixed inset-0 z-[300] flex min-h-[100dvh] items-center justify-center overflow-hidden bg-[#090b10] text-white transition-all duration-[420ms] ${
+            startupLeaving ? "scale-[1.015] opacity-0" : "scale-100 opacity-100"
+          }`}
         >
-          <div className="absolute inset-0 bg-[radial-gradient(ellipse_at_50%_42%,rgba(99,102,241,0.22),transparent_48%),radial-gradient(ellipse_at_15%_100%,rgba(16,185,129,0.08),transparent_44%)]" />
-          <div className="absolute left-1/2 top-1/2 h-[min(78vw,34rem)] w-[min(78vw,34rem)] -translate-x-1/2 -translate-y-1/2 animate-pulse rounded-full border border-indigo-300/10" />
-          <div className="relative flex w-[min(88vw,26rem)] flex-col items-center text-center">
-            <div className="relative mb-7 flex h-24 w-24 items-center justify-center rounded-[2rem] border border-indigo-200/15 bg-gradient-to-br from-indigo-400/20 to-emerald-300/10 p-4 shadow-[0_0_80px_rgba(99,102,241,0.2)]">
-              <Image
-                src="/icons/icon-512.png"
-                alt=""
-                width={64}
-                height={64}
-                priority
-                className="h-full w-full object-contain"
-              />
-              <span className="absolute -bottom-1 -right-1 h-4 w-4 rounded-full border-4 border-[#090b10] bg-emerald-300" />
+          <div className="startup-grid absolute inset-0 opacity-40" />
+          <div className="startup-aurora startup-aurora-indigo absolute -left-[18%] top-[8%] h-[70vw] max-h-[42rem] w-[70vw] max-w-[42rem] rounded-full" />
+          <div className="startup-aurora startup-aurora-emerald absolute -bottom-[24%] -right-[12%] h-[58vw] max-h-[36rem] w-[58vw] max-w-[36rem] rounded-full" />
+          <div className="relative flex w-[min(88vw,28rem)] flex-col items-center text-center">
+            <div className="startup-mark relative mb-8 flex h-28 w-28 items-center justify-center sm:h-32 sm:w-32">
+              <div className="startup-ring absolute inset-0 rounded-[2.35rem]" />
+              <div className="absolute inset-[7px] rounded-[1.95rem] border border-white/10 bg-[#10141c]/95 shadow-[0_20px_70px_rgba(45,75,180,0.32)]" />
+              <div className="relative flex h-[76px] w-[76px] items-center justify-center overflow-hidden rounded-[1.55rem] border border-white/10 bg-gradient-to-br from-[#3f46a8] via-[#1c2749] to-[#0d8b6d] shadow-[inset_0_1px_0_rgba(255,255,255,0.14)] sm:h-[86px] sm:w-[86px]">
+                <Image
+                  src="/icons/icon-512.png"
+                  alt=""
+                  width={78}
+                  height={78}
+                  priority
+                  className="h-[82%] w-[82%] object-contain brightness-105"
+                />
+              </div>
+              <span className="startup-online absolute bottom-2 right-1 h-3.5 w-3.5 rounded-full border-[3px] border-[#090b10] bg-emerald-300" />
             </div>
-            <p className="text-[11px] font-semibold uppercase tracking-[0.42em] text-indigo-200/75">
-              Birlikte, aynı ritimde
+            <p className="startup-kicker text-[10px] font-semibold uppercase tracking-[0.48em] text-indigo-200/80">
+              Satır arası
             </p>
-            <h1 className="mt-3 text-4xl font-semibold tracking-tight sm:text-5xl">
-              Verse<span className="text-indigo-300">tone</span>
+            <h1 className="startup-title mt-3 text-[2.75rem] font-semibold leading-none tracking-[-0.055em] text-white sm:text-[3.35rem]">
+              Verse<span className="text-transparent bg-clip-text bg-gradient-to-r from-indigo-300 via-violet-300 to-emerald-300">tone</span>
             </h1>
-            <p className="mt-3 text-sm text-slate-400">
-              Sohbetlerin ve keşiflerin hazırlanıyor
-            </p>
+            <div className="mt-5 flex h-6 items-center justify-center gap-2 text-sm text-slate-400">
+              <span className="startup-eq flex h-4 items-end gap-[3px]" aria-hidden="true">
+                <i />
+                <i />
+                <i />
+                <i />
+              </span>
+              <span className="startup-status">
+                {startupPhase === 0
+                  ? "Sinyal kuruluyor"
+                  : startupPhase === 1
+                    ? "Ruh halin yükleniyor"
+                    : "Versetone hazır"}
+              </span>
+            </div>
             <div
-              className="mt-9 h-1 w-44 overflow-hidden rounded-full bg-white/10"
+              className="mt-7 h-[3px] w-48 overflow-hidden rounded-full bg-white/[0.08]"
               aria-hidden="true"
             >
-              <div className="h-full w-1/3 animate-[startup-progress_1.2s_ease-in-out_infinite] rounded-full bg-gradient-to-r from-indigo-300 via-violet-300 to-emerald-200" />
+              <div className="startup-progress h-full w-1/2 rounded-full bg-gradient-to-r from-indigo-400 via-violet-300 to-emerald-300" />
             </div>
             <span className="sr-only">Uygulama yükleniyor</span>
           </div>

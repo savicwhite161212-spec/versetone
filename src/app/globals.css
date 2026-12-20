@@ -9,6 +9,122 @@
   }
 }
 
+@keyframes startup-mark-enter {
+  0% {
+    transform: translateY(14px) scale(0.88);
+    opacity: 0;
+  }
+  100% {
+    transform: translateY(0) scale(1);
+    opacity: 1;
+  }
+}
+
+@keyframes startup-ring-turn {
+  0% {
+    transform: rotate(-8deg);
+  }
+  100% {
+    transform: rotate(352deg);
+  }
+}
+
+@keyframes startup-aurora-drift {
+  0%,
+  100% {
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+  50% {
+    transform: translate3d(3%, -2%, 0) scale(1.08);
+  }
+}
+
+@keyframes startup-eq {
+  0%,
+  100% {
+    height: 5px;
+  }
+  50% {
+    height: 15px;
+  }
+}
+
+.startup-grid {
+  background-image:
+    linear-gradient(rgba(255, 255, 255, 0.018) 1px, transparent 1px),
+    linear-gradient(90deg, rgba(255, 255, 255, 0.018) 1px, transparent 1px);
+  background-size: 44px 44px;
+  mask-image: radial-gradient(circle at center, black 0%, transparent 72%);
+}
+
+.startup-aurora {
+  filter: blur(8px);
+  animation: startup-aurora-drift 5s ease-in-out infinite;
+  pointer-events: none;
+}
+
+.startup-aurora-indigo {
+  background: radial-gradient(circle, rgba(99, 102, 241, 0.18), transparent 68%);
+}
+
+.startup-aurora-emerald {
+  background: radial-gradient(circle, rgba(16, 185, 129, 0.11), transparent 68%);
+  animation-delay: -2.2s;
+}
+
+.startup-mark {
+  animation: startup-mark-enter 700ms cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
+.startup-ring {
+  border: 1px solid transparent;
+  background:
+    linear-gradient(#090b10, #090b10) padding-box,
+    conic-gradient(from 120deg, rgba(129, 140, 248, 0.7), transparent 32%, rgba(52, 211, 153, 0.5), transparent 72%, rgba(129, 140, 248, 0.7)) border-box;
+  box-shadow: 0 0 48px rgba(99, 102, 241, 0.14);
+  animation: startup-ring-turn 10s linear infinite;
+}
+
+.startup-online {
+  box-shadow: 0 0 18px rgba(52, 211, 153, 0.75);
+}
+
+.startup-kicker,
+.startup-title,
+.startup-status {
+  animation: startup-mark-enter 700ms 180ms cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
+.startup-status {
+  min-width: 7.5rem;
+  text-align: left;
+}
+
+.startup-eq i {
+  display: block;
+  width: 2px;
+  border-radius: 999px;
+  background: linear-gradient(to top, #818cf8, #6ee7b7);
+  animation: startup-eq 900ms ease-in-out infinite;
+}
+
+.startup-eq i:nth-child(2) {
+  animation-delay: -0.28s;
+}
+
+.startup-eq i:nth-child(3) {
+  animation-delay: -0.52s;
+}
+
+.startup-eq i:nth-child(4) {
+  animation-delay: -0.14s;
+}
+
+.startup-progress {
+  animation: startup-progress 1.25s ease-in-out infinite;
+  box-shadow: 0 0 18px rgba(129, 140, 248, 0.32);
+}
+
 html,
 body {
   max-width: 100%;
