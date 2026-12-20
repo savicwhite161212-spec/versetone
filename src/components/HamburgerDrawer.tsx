@@ -229,6 +229,7 @@ export function HamburgerDrawer() {
           }`}
           style={isDesktopApp ? ({ WebkitAppRegion: "no-drag" } as React.CSSProperties) : undefined}
         >
+          {isDesktopApp && <DesktopUpdateButton />}
           {activeSection === "FEED" && (
             <>
               <button
@@ -322,15 +323,6 @@ export function HamburgerDrawer() {
           </div>
         )}
       </header>
-
-      {isDesktopApp && (
-        <div
-          className="pointer-events-none fixed right-28 top-3 z-50"
-          style={{ WebkitAppRegion: "no-drag" } as React.CSSProperties}
-        >
-          <DesktopUpdateButton />
-        </div>
-      )}
 
       {/* Çekmece Backdrop */}
       {drawerOpen && (
