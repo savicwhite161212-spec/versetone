@@ -4810,7 +4810,8 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     const nextIdx = globalQueueIndex + 1;
     if (nextIdx >= globalQueue.length) {
       if (autoAdvance && !isLooping) {
-        stopGlobalTrack();
+        audioEngine.stop();
+        setIsGlobalPlaying(false);
         return;
       }
       setGlobalQueueIndex(0);

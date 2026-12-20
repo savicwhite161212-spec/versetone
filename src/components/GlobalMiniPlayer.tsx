@@ -149,7 +149,6 @@ export function GlobalMiniPlayer() {
       !isDesktopApp ||
       !globalTrack ||
       effectivePreviewUrl ||
-      globalTrack.provider === "SPOTIFY" ||
       globalTrack.provider === "AMBIENT"
     ) {
       return;
@@ -466,8 +465,10 @@ export function GlobalMiniPlayer() {
 
   const ytId = activeYtId;
   const spId =
-    extractSpotifyTrackId(globalTrack.url) ||
-    extractSpotifyTrackId(globalTrack.title);
+    !isDesktopApp
+      ? extractSpotifyTrackId(globalTrack.url) ||
+        extractSpotifyTrackId(globalTrack.title)
+      : null;
 
   const isChat = activeSection === "CHAT";
 

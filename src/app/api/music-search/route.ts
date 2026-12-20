@@ -137,9 +137,16 @@ export async function GET(req: NextRequest) {
     return NextResponse.json({ results: [] });
   }
 
-  let results: unknown[] = await searchItunes(q);
-  if (results.length === 0) {
-    results = await searchDeezer(q);
+  const itunesResults = await searchItunes(q);
+  let results: unknown[] = itunesResults;
+  if (!itunesResults.some((track) => track.previewUrl)) {
+    const deezerResults = await searchDeezer(q);
+    if (
+      deezerResults.some((track) => track.previewUrl) ||
+      itunesResults.length === 0
+    ) {
+      results = deezerResults;
+    }
   }
   if (results.length === 0) {
     results = await searchYouTubeFallback(q);
