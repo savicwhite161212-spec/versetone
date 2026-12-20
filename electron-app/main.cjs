@@ -493,6 +493,7 @@ function createMainWindow() {
       sandbox: true,
       webSecurity: true,
       spellcheck: true,
+      autoplayPolicy: "no-user-gesture-required",
     },
   });
 

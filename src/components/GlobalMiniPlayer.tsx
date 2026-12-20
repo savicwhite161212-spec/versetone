@@ -605,12 +605,12 @@ export function GlobalMiniPlayer() {
         </div>
       )}
 
-      {/* Gizli YouTube Ses Oynatıcı (Video kutusu gizli, sadece ses çalar; src sabit kalır ki durdur/başlat sıfırlamasın) */}
+      {/* YouTube embed oynatmalarında video oynatıcısı görünür olmalı. */}
       {ytId && initialGlobalYtIdRef.current && (
-        <div className="h-0 w-0 overflow-hidden opacity-0 pointer-events-none">
+        <div className="overflow-hidden rounded-lg bg-black">
           <iframe
             ref={ytIframeRef}
-            className="h-1 w-1"
+            className="h-[200px] w-full"
             src={`https://www.youtube.com/embed/${initialGlobalYtIdRef.current}?autoplay=1&enablejsapi=1${
               typeof globalTrack.startSec === "number" && globalTrack.startSec > 0
                 ? `&start=${Math.floor(globalTrack.startSec)}`
