@@ -290,7 +290,7 @@ export function HamburgerDrawer() {
         </div>
         {isDesktopApp && (
           <div
-            className="pointer-events-auto fixed right-2 top-2 flex items-center gap-1"
+            className="pointer-events-auto fixed right-0 top-2 flex items-center gap-1"
             style={{ WebkitAppRegion: "no-drag" } as React.CSSProperties}
           >
             <button
