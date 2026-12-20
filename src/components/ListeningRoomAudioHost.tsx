@@ -1,6 +1,11 @@
 "use client";
 
-import React, { useEffect, useRef, useState } from "react";
+import React, {
+  useEffect,
+  useRef,
+  useState,
+  useSyncExternalStore,
+} from "react";
 import { AppImage } from "./AppImage";
 import {
   Headphones,
@@ -16,6 +21,11 @@ import {
 import { useApp } from "@/context/AppContext";
 import { extractYouTubeId } from "@/lib/constants";
 import { startRing } from "@/lib/callSounds";
+
+const subscribeToNoDesktopEvents = () => () => {};
+const getIsDesktopApp = () =>
+  typeof window !== "undefined" &&
+  Boolean(window.versetoneDesktop?.isDesktopApp);
 
 export function ListeningRoomAudioHost() {
   const {
@@ -39,6 +49,11 @@ export function ListeningRoomAudioHost() {
     muteUiSounds,
     audioOutputDeviceId,
   } = useApp();
+  const isDesktopApp = useSyncExternalStore(
+    subscribeToNoDesktopEvents,
+    getIsDesktopApp,
+    () => false
+  );
 
   const roomAudioRef = useRef<HTMLAudioElement | null>(null);
   const roomYoutubeRef = useRef<HTMLIFrameElement | null>(null);
@@ -241,7 +256,13 @@ export function ListeningRoomAudioHost() {
     }
     const primaryYt = extractYouTubeId(trk.url);
     const hasAltYt = Array.isArray(trk.altYoutubeIds) && trk.altYoutubeIds.length > 0;
-    if (primaryYt || hasAltYt || fetchedAltIds.length > 0) {
+    const hasYoutubeSource =
+      primaryYt || hasAltYt || fetchedAltIds.length > 0;
+    const hasPreview = Boolean(trk.previewUrl || resolvedPreviewUrl);
+    if (
+      (hasYoutubeSource && (!isDesktopApp || hasPreview)) ||
+      (isDesktopApp && hasPreview)
+    ) {
       setYtResolving(false);
       return;
     }
@@ -283,6 +304,8 @@ export function ListeningRoomAudioHost() {
     listeningRoom.currentTrack?.title,
     listeningRoom.currentTrack?.artist,
     listeningRoom.currentTrack?.previewUrl,
+    isDesktopApp,
+    resolvedPreviewUrl,
     fetchedAltIds.length,
   ]);
 
@@ -662,7 +685,7 @@ export function ListeningRoomAudioHost() {
     Boolean(effectivePreviewUrl) &&
     !ytResolving &&
     !needsYtResolve &&
-    (!ytId || usePreviewFallback);
+    (!ytId || usePreviewFallback || isDesktopApp);
 
   return (
     <>
@@ -689,7 +712,9 @@ export function ListeningRoomAudioHost() {
             className="hidden"
           />
         )}
-        {ytId && initialRoomYtIdRef.current && (
+        {ytId &&
+          initialRoomYtIdRef.current &&
+          !shouldPlayPreviewAudio && (
           <iframe
             ref={roomYoutubeRef}
             src={`https://www.youtube.com/embed/${initialRoomYtIdRef.current}?autoplay=1&enablejsapi=1`}
@@ -700,7 +725,20 @@ export function ListeningRoomAudioHost() {
               if (!win) return;
               const target = computeSyncedSec();
               actualPlayerSecRef.current = target;
-              win.postMessage(JSON.stringify({ event: "listening" }), "*");
+              win.postMessage(
+                JSON.stringify({ event: "listening", id: "versetone-room-player" }),
+                "*"
+              );
+              for (const event of ["onReady", "onError", "onStateChange"]) {
+                win.postMessage(
+                  JSON.stringify({
+                    event: "command",
+                    func: "addEventListener",
+                    args: [event],
+                  }),
+                  "*"
+                );
+              }
               win.postMessage(
                 JSON.stringify({
                   event: "command",

@@ -1,6 +1,12 @@
 "use client";
 
-import React, { useEffect, useMemo, useRef, useState } from "react";
+import React, {
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  useSyncExternalStore,
+} from "react";
 import { AppImage } from "./AppImage";
 import {
   Heart,
@@ -16,6 +22,11 @@ import {
 } from "lucide-react";
 import { useApp } from "@/context/AppContext";
 import { extractSpotifyTrackId, extractYouTubeId, formatSeconds } from "@/lib/constants";
+
+const subscribeToNoDesktopEvents = () => () => {};
+const getIsDesktopApp = () =>
+  typeof window !== "undefined" &&
+  Boolean(window.versetoneDesktop?.isDesktopApp);
 
 export function GlobalMiniPlayer() {
   const {
@@ -35,12 +46,24 @@ export function GlobalMiniPlayer() {
     isTrackFavorite,
     toggleFavoriteTrack,
   } = useApp();
+  const isDesktopApp = useSyncExternalStore(
+    subscribeToNoDesktopEvents,
+    getIsDesktopApp,
+    () => false
+  );
   const audioRef = useRef<HTMLAudioElement | null>(null);
   const ytIframeRef = useRef<HTMLIFrameElement | null>(null);
   const nextRef = useRef(nextGlobalTrack);
   nextRef.current = nextGlobalTrack;
   const isLoopingRef = useRef(isLooping);
   isLoopingRef.current = isLooping;
+  const isPlayingRef = useRef(isGlobalPlaying);
+  const togglePlayRef = useRef(toggleGlobalPlay);
+
+  useEffect(() => {
+    isPlayingRef.current = isGlobalPlaying;
+    togglePlayRef.current = toggleGlobalPlay;
+  }, [isGlobalPlaying, toggleGlobalPlay]);
 
   useEffect(() => {
     if (typeof navigator === "undefined" || !("mediaSession" in navigator)) return;
@@ -82,6 +105,10 @@ export function GlobalMiniPlayer() {
   const [fetchedAltIds, setFetchedAltIds] = useState<string[]>([]);
   const [currentTime, setCurrentTime] = useState(0);
   const [duration, setDuration] = useState(0);
+  const [desktopPreviewNotice, setDesktopPreviewNotice] = useState<{
+    trackId: string;
+    message: string;
+  } | null>(null);
 
   useEffect(() => {
     setYtAttemptIdx(0);
@@ -114,7 +141,73 @@ export function GlobalMiniPlayer() {
   const effectivePreviewUrl =
     globalTrack?.previewUrl || resolvedPreviewUrl || undefined;
   const shouldPlayPreviewAudio =
-    Boolean(effectivePreviewUrl) && (!activeYtId || usePreviewFallback);
+    Boolean(effectivePreviewUrl) &&
+    (!activeYtId || usePreviewFallback || isDesktopApp);
+
+  useEffect(() => {
+    if (
+      !isDesktopApp ||
+      !globalTrack ||
+      effectivePreviewUrl ||
+      globalTrack.provider === "SPOTIFY" ||
+      globalTrack.provider === "AMBIENT"
+    ) {
+      return;
+    }
+
+    const query = `${globalTrack.title} ${globalTrack.artist || ""}`.trim();
+    if (!query) return;
+
+    const controller = new AbortController();
+
+    const resolvePreview = async () => {
+      try {
+        const response = await fetch(
+          `/api/music-search?q=${encodeURIComponent(query)}`,
+          { signal: controller.signal }
+        );
+        if (!response.ok) {
+          throw new Error(`Müzik araması başarısız oldu (${response.status}).`);
+        }
+        const data = (await response.json()) as {
+          results?: { previewUrl?: string }[];
+        };
+        if (controller.signal.aborted) return;
+
+        const previewUrl = data.results?.find((track) => track.previewUrl)
+          ?.previewUrl;
+        if (previewUrl) {
+          setResolvedPreviewUrl(previewUrl);
+          setDesktopPreviewNotice(null);
+          return;
+        }
+
+        setDesktopPreviewNotice(
+          {
+            trackId: globalTrack.id,
+            message:
+              "Bu şarkı için uygulamada kullanılabilir ses önizlemesi bulunamadı.",
+          }
+        );
+        if (isPlayingRef.current) togglePlayRef.current();
+      } catch (error) {
+        if (controller.signal.aborted) return;
+        console.error("Şarkı ses önizlemesi alınamadı.", error);
+        setDesktopPreviewNotice({
+          trackId: globalTrack.id,
+          message: "Şarkı sesi alınamadı. Bağlantını kontrol et.",
+        });
+        if (isPlayingRef.current) togglePlayRef.current();
+      }
+    };
+
+    void resolvePreview();
+    return () => controller.abort();
+  }, [
+    effectivePreviewUrl,
+    globalTrack,
+    isDesktopApp,
+  ]);
 
   const ytCandidatesLenRef = useRef(0);
   ytCandidatesLenRef.current = ytCandidates.length;
@@ -126,10 +219,6 @@ export function GlobalMiniPlayer() {
   effectivePreviewRef.current = effectivePreviewUrl;
   const queueLenRef = useRef(0);
   queueLenRef.current = globalQueue.length;
-  const isPlayingRef = useRef(isGlobalPlaying);
-  isPlayingRef.current = isGlobalPlaying;
-  const togglePlayRef = useRef(toggleGlobalPlay);
-  togglePlayRef.current = toggleGlobalPlay;
 
   const seekGlobalTo = (sec: number) => {
     const target = Math.max(0, sec);
@@ -240,7 +329,14 @@ export function GlobalMiniPlayer() {
     if (el && shouldPlayPreviewAudio) {
       el.volume = Math.pow(Math.max(0, Math.min(100, volume)) / 100, 2);
       if (isGlobalPlaying) {
-        el.play().catch(() => {});
+        el.play().catch((error: unknown) => {
+          if (!isDesktopApp) return;
+          console.error("Şarkı oynatılamadı.", error);
+          setDesktopPreviewNotice({
+            trackId: globalTrack?.id || "",
+            message: "Şarkı sesi başlatılamadı. Oynat tuşuna tekrar basın.",
+          });
+        });
       } else {
         el.pause();
       }
@@ -255,7 +351,13 @@ export function GlobalMiniPlayer() {
         "*"
       );
     }
-  }, [globalTrack, isGlobalPlaying, volume, shouldPlayPreviewAudio]);
+  }, [
+    globalTrack,
+    isDesktopApp,
+    isGlobalPlaying,
+    volume,
+    shouldPlayPreviewAudio,
+  ]);
 
   useEffect(() => {
     const onMessage = (e: MessageEvent) => {
@@ -390,6 +492,20 @@ export function GlobalMiniPlayer() {
           }}
           src={effectivePreviewUrl}
           autoPlay
+              onError={(event) => {
+                const error = event.currentTarget.error;
+                if (!error) return;
+                console.error("Şarkı ses dosyası yüklenemedi.", {
+                  code: error.code,
+                  message: error.message,
+                });
+                if (isDesktopApp) {
+                  setDesktopPreviewNotice({
+                    trackId: globalTrack.id,
+                    message: "Şarkı ses dosyası yüklenemedi. Başka bir şarkı deneyin.",
+                  });
+                }
+              }}
           loop={isLooping && typeof globalTrack.endSec !== "number"}
           onLoadedMetadata={(e) => {
             const el = e.currentTarget;
@@ -605,12 +721,14 @@ export function GlobalMiniPlayer() {
         </div>
       )}
 
-      {/* YouTube embed oynatmalarında video oynatıcısı görünür olmalı. */}
-      {ytId && initialGlobalYtIdRef.current && (
-        <div className="overflow-hidden rounded-lg bg-black">
+      {!isDesktopApp &&
+        ytId &&
+        initialGlobalYtIdRef.current &&
+        !shouldPlayPreviewAudio && (
+        <div className="pointer-events-none fixed left-[-10000px] top-0 h-px w-px overflow-hidden opacity-0">
           <iframe
             ref={ytIframeRef}
-            className="h-[200px] w-full"
+            className="h-px w-px"
             src={`https://www.youtube.com/embed/${initialGlobalYtIdRef.current}?autoplay=1&enablejsapi=1${
               typeof globalTrack.startSec === "number" && globalTrack.startSec > 0
                 ? `&start=${Math.floor(globalTrack.startSec)}`
@@ -621,7 +739,20 @@ export function GlobalMiniPlayer() {
             onLoad={() => {
               const win = ytIframeRef.current?.contentWindow;
               if (!win) return;
-              win.postMessage(JSON.stringify({ event: "listening" }), "*");
+              win.postMessage(
+                JSON.stringify({ event: "listening", id: "versetone-player" }),
+                "*"
+              );
+              for (const event of ["onReady", "onError", "onStateChange"]) {
+                win.postMessage(
+                  JSON.stringify({
+                    event: "command",
+                    func: "addEventListener",
+                    args: [event],
+                  }),
+                  "*"
+                );
+              }
               win.postMessage(
                 JSON.stringify({
                   event: "command",
@@ -653,6 +784,12 @@ export function GlobalMiniPlayer() {
             allow="autoplay; clipboard-write; encrypted-media; fullscreen; picture-in-picture"
           />
         </div>
+      )}
+
+      {desktopPreviewNotice?.trackId === globalTrack.id && (
+        <p role="status" className="text-[10px] text-amber-300">
+          {desktopPreviewNotice.message}
+        </p>
       )}
     </div>
   );
