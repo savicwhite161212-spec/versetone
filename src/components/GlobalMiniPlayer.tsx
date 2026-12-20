@@ -53,6 +53,7 @@ export function GlobalMiniPlayer() {
   );
   const audioRef = useRef<HTMLAudioElement | null>(null);
   const ytIframeRef = useRef<HTMLIFrameElement | null>(null);
+  const resolvedSourceTrackIdRef = useRef<string | null>(null);
   const nextRef = useRef(nextGlobalTrack);
   nextRef.current = nextGlobalTrack;
   const isLoopingRef = useRef(isLooping);
@@ -111,6 +112,7 @@ export function GlobalMiniPlayer() {
   } | null>(null);
 
   useEffect(() => {
+    resolvedSourceTrackIdRef.current = null;
     setYtAttemptIdx(0);
     setUsePreviewFallback(false);
     setResolvedPreviewUrl(null);
@@ -148,9 +150,17 @@ export function GlobalMiniPlayer() {
     if (
       !isDesktopApp ||
       !globalTrack ||
-      effectivePreviewUrl ||
       globalTrack.provider === "AMBIENT"
     ) {
+      return;
+    }
+    if (resolvedSourceTrackIdRef.current === globalTrack.id) return;
+    resolvedSourceTrackIdRef.current = globalTrack.id;
+
+    const primaryYt =
+      extractYouTubeId(globalTrack.url) ||
+      extractYouTubeId(globalTrack.title);
+    if (primaryYt && (globalTrack.previewUrl || ytCandidates.length > 0)) {
       return;
     }
 
@@ -159,53 +169,76 @@ export function GlobalMiniPlayer() {
 
     const controller = new AbortController();
 
-    const resolvePreview = async () => {
+    const resolveSources = async () => {
       try {
-        const response = await fetch(
-          `/api/music-search?q=${encodeURIComponent(query)}`,
-          { signal: controller.signal }
-        );
-        if (!response.ok) {
-          throw new Error(`Müzik araması başarısız oldu (${response.status}).`);
-        }
-        const data = (await response.json()) as {
-          results?: { previewUrl?: string }[];
-        };
+        const [ytResponse, previewResponse] = await Promise.all([
+          fetch(`/api/youtube-resolve?q=${encodeURIComponent(query)}`, {
+            signal: controller.signal,
+          }),
+          effectivePreviewUrl
+            ? Promise.resolve(null)
+            : fetch(`/api/music-search?q=${encodeURIComponent(query)}`, {
+                signal: controller.signal,
+              }),
+        ]);
+
         if (controller.signal.aborted) return;
 
-        const previewUrl = data.results?.find((track) => track.previewUrl)
-          ?.previewUrl;
-        if (previewUrl) {
-          setResolvedPreviewUrl(previewUrl);
+        const ytData = ytResponse.ok
+          ? ((await ytResponse.json()) as { videoIds?: string[] })
+          : null;
+        const newIds = Array.from(
+          new Set(
+            (Array.isArray(ytData?.videoIds) ? ytData.videoIds : []).filter(
+              (id): id is string => Boolean(id)
+            )
+          )
+        );
+        if (newIds.length > 0) {
+          setFetchedAltIds(newIds);
           setDesktopPreviewNotice(null);
-          return;
         }
 
-        setDesktopPreviewNotice(
-          {
+        if (previewResponse) {
+          const previewData = previewResponse.ok
+            ? ((await previewResponse.json()) as {
+                results?: { previewUrl?: string }[];
+              })
+            : null;
+          const previewUrl = previewData?.results?.find(
+            (track) => track.previewUrl
+          )?.previewUrl;
+          if (previewUrl) {
+            setResolvedPreviewUrl(previewUrl);
+            setDesktopPreviewNotice(null);
+          }
+        }
+
+        if (newIds.length === 0 && !effectivePreviewUrl && !resolvedPreviewUrl) {
+          setDesktopPreviewNotice({
             trackId: globalTrack.id,
             message:
-              "Bu şarkı için uygulamada kullanılabilir ses önizlemesi bulunamadı.",
-          }
-        );
-        if (isPlayingRef.current) togglePlayRef.current();
+              "Bu şarkı için kullanılabilir tam sürüm veya önizleme bulunamadı.",
+          });
+        }
       } catch (error) {
         if (controller.signal.aborted) return;
-        console.error("Şarkı ses önizlemesi alınamadı.", error);
+        console.error("Şarkı kaynakları çözümlenemedi.", error);
         setDesktopPreviewNotice({
           trackId: globalTrack.id,
           message: "Şarkı sesi alınamadı. Bağlantını kontrol et.",
         });
-        if (isPlayingRef.current) togglePlayRef.current();
       }
     };
 
-    void resolvePreview();
+    void resolveSources();
     return () => controller.abort();
   }, [
     effectivePreviewUrl,
     globalTrack,
     isDesktopApp,
+    resolvedPreviewUrl,
+    ytCandidates,
   ]);
 
   const ytCandidatesLenRef = useRef(0);
@@ -300,11 +333,7 @@ export function GlobalMiniPlayer() {
   // Arka planda tarayıcı zamanlayıcıları yavaşlatsa bile şarkı bitince sıradakine geç
   useEffect(() => {
     if (!isGlobalPlaying || !globalTrack || duration <= 0) return;
-    const endLimit =
-      typeof globalTrack.endSec === "number" &&
-      globalTrack.endSec > (globalTrack.startSec || 0)
-        ? globalTrack.endSec
-        : duration;
+    const endLimit = duration;
     const remSec = Math.max(0.5, endLimit - currentTime);
     const timer = setTimeout(() => {
       if (isLoopingRef.current) {
@@ -378,25 +407,6 @@ export function GlobalMiniPlayer() {
           }
           if (typeof msg.info.currentTime === "number") {
             setCurrentTime(msg.info.currentTime);
-            const trk = globalTrackRef.current;
-            const endSec = trk?.endSec;
-            const startSec = trk?.startSec || 0;
-            if (
-              typeof endSec === "number" &&
-              endSec > startSec &&
-              msg.info.currentTime >= endSec
-            ) {
-              if (isLoopingRef.current) {
-                ytIframeRef.current?.contentWindow?.postMessage(
-                  JSON.stringify({ event: "command", func: "seekTo", args: [startSec, true] }),
-                  "*"
-                );
-              } else if (queueLenRef.current > 1) {
-                nextRef.current(true);
-              } else if (isPlayingRef.current) {
-                togglePlayRef.current();
-              }
-            }
           }
           return;
         }
@@ -532,17 +542,6 @@ export function GlobalMiniPlayer() {
           onTimeUpdate={(e) => {
             const el = e.currentTarget;
             setCurrentTime(el.currentTime);
-            const endSec = globalTrack.endSec;
-            const startSec = globalTrack.startSec || 0;
-            if (typeof endSec === "number" && endSec > startSec && el.currentTime >= endSec) {
-              if (isLooping) {
-                el.currentTime = startSec;
-              } else if (globalQueue.length > 1) {
-                nextGlobalTrack(true);
-              } else if (isGlobalPlaying) {
-                toggleGlobalPlay();
-              }
-            }
           }}
           onEnded={() => {
             if (isLooping) {
@@ -744,10 +743,6 @@ export function GlobalMiniPlayer() {
               typeof globalTrack.startSec === "number" && globalTrack.startSec > 0
                 ? `&start=${Math.floor(globalTrack.startSec)}`
                 : ""
-            }${
-              typeof globalTrack.endSec === "number" && globalTrack.endSec > (globalTrack.startSec || 0)
-                ? `&end=${Math.floor(globalTrack.endSec)}`
-                : ""
             }`}
             title={globalTrack.title}
             allow="autoplay; encrypted-media"
@@ -776,6 +771,16 @@ export function GlobalMiniPlayer() {
                 }),
                 "*"
               );
+              if (typeof globalTrack.startSec === "number" && globalTrack.startSec > 0) {
+                win.postMessage(
+                  JSON.stringify({
+                    event: "command",
+                    func: "seekTo",
+                    args: [globalTrack.startSec, true],
+                  }),
+                  "*"
+                );
+              }
               win.postMessage(
                 JSON.stringify({
                   event: "command",

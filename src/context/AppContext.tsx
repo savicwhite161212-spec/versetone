@@ -4737,6 +4737,29 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
 
   const startGlobalTrackDirect = (track: TrackInfo) => {
     stopProfileAudio();
+    if (effectiveJoinedRoomConvId) {
+      updateRoomAndSync(
+        (prev) => ({
+          ...prev,
+          isPlaying: false,
+          positionSec:
+            prev.isPlaying && prev.positionUpdatedAt
+              ? Math.max(
+                  0,
+                  (prev.positionSec || 0) +
+                    Math.max(
+                      0,
+                      (Date.now() + roomClockOffsetRef.current -
+                        prev.positionUpdatedAt) /
+                        1000
+                    )
+                )
+              : prev.positionSec || 0,
+          positionUpdatedAt: Date.now() + roomClockOffsetRef.current,
+        }),
+        true
+      );
+    }
     setGlobalTrack(track);
     setIsGlobalPlaying(true);
     if (hasExternalEmbed(track.url, track.title, track.previewUrl)) {
@@ -5991,6 +6014,9 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     if (isDjLockedForMe(curRoom)) {
       showToast("Bu odada Sadece DJ Modu aktif.");
       return;
+    }
+    if (!curRoom.isPlaying) {
+      stopGlobalTrack();
     }
     updateRoomAndSync((prev) => {
       const next = !prev.isPlaying;
