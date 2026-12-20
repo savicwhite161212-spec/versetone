@@ -225,7 +225,7 @@ export function HamburgerDrawer() {
 
         <div
           className={`pointer-events-auto flex min-w-0 items-center gap-1.5 ${
-          isDesktopApp ? "mr-20" : "mr-12"
+          isDesktopApp ? "mr-24" : "mr-12"
           }`}
           style={isDesktopApp ? ({ WebkitAppRegion: "no-drag" } as React.CSSProperties) : undefined}
         >
