@@ -142,7 +142,7 @@ export function GlobalMiniPlayer() {
     globalTrack?.previewUrl || resolvedPreviewUrl || undefined;
   const shouldPlayPreviewAudio =
     Boolean(effectivePreviewUrl) &&
-    (!activeYtId || usePreviewFallback || isDesktopApp);
+    (!activeYtId || usePreviewFallback);
 
   useEffect(() => {
     if (
@@ -513,9 +513,20 @@ export function GlobalMiniPlayer() {
             if (Number.isFinite(el.duration) && el.duration > 0) {
               setDuration(el.duration);
             }
-            if (typeof globalTrack.startSec === "number" && globalTrack.startSec > 0) {
-              el.currentTime = Math.min(globalTrack.startSec, el.duration || globalTrack.startSec);
-              setCurrentTime(el.currentTime);
+            const startSec = globalTrack.startSec || 0;
+            const canSeekInPreview =
+              startSec > 0 &&
+              Number.isFinite(el.duration) &&
+              el.duration > startSec;
+            el.currentTime = canSeekInPreview ? startSec : 0;
+            setCurrentTime(el.currentTime);
+            if (isGlobalPlaying) {
+              el.play().catch(() => {});
+            }
+          }}
+          onCanPlay={(e) => {
+            if (isGlobalPlaying) {
+              e.currentTarget.play().catch(() => {});
             }
           }}
           onTimeUpdate={(e) => {
@@ -722,8 +733,7 @@ export function GlobalMiniPlayer() {
         </div>
       )}
 
-      {!isDesktopApp &&
-        ytId &&
+      {ytId &&
         initialGlobalYtIdRef.current &&
         !shouldPlayPreviewAudio && (
         <div className="pointer-events-none fixed left-[-10000px] top-0 h-px w-px overflow-hidden opacity-0">
@@ -733,6 +743,10 @@ export function GlobalMiniPlayer() {
             src={`https://www.youtube.com/embed/${initialGlobalYtIdRef.current}?autoplay=1&enablejsapi=1${
               typeof globalTrack.startSec === "number" && globalTrack.startSec > 0
                 ? `&start=${Math.floor(globalTrack.startSec)}`
+                : ""
+            }${
+              typeof globalTrack.endSec === "number" && globalTrack.endSec > (globalTrack.startSec || 0)
+                ? `&end=${Math.floor(globalTrack.endSec)}`
                 : ""
             }`}
             title={globalTrack.title}
