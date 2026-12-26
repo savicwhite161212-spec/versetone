@@ -67,6 +67,7 @@ export function ListeningRoomAudioHost() {
   const ignoredLeftCallsRef = useRef<Map<string, number>>(new Map());
   const [ytAttemptIdx, setYtAttemptIdx] = useState(0);
   const [usePreviewFallback, setUsePreviewFallback] = useState(false);
+  const roomResolutionAttemptRef = useRef<string | null>(null);
   const [resolvedPreviewUrl, setResolvedPreviewUrl] = useState<string | null>(
     null
   );
@@ -234,6 +235,7 @@ export function ListeningRoomAudioHost() {
     const nextId = listeningRoom.currentTrack?.id;
     if (nextId !== lastTrackIdRef.current) {
       lastTrackIdRef.current = nextId;
+      roomResolutionAttemptRef.current = null;
       actualPlayerSecRef.current = 0;
       setYtAttemptIdx(0);
       setUsePreviewFallback(false);
@@ -258,14 +260,15 @@ export function ListeningRoomAudioHost() {
     const hasAltYt = Array.isArray(trk.altYoutubeIds) && trk.altYoutubeIds.length > 0;
     const hasYoutubeSource =
       primaryYt || hasAltYt || fetchedAltIds.length > 0;
-    const hasPreview = Boolean(trk.previewUrl || resolvedPreviewUrl);
-    if (
-      (hasYoutubeSource && (!isDesktopApp || hasPreview)) ||
-      (isDesktopApp && hasPreview)
-    ) {
+    if (hasYoutubeSource) {
       setYtResolving(false);
       return;
     }
+    if (roomResolutionAttemptRef.current === trk.id) {
+      setYtResolving(false);
+      return;
+    }
+    roomResolutionAttemptRef.current = trk.id;
     let cancelled = false;
     const q = `${trk.title} ${trk.artist || ""}`.trim();
     if (!q) return;

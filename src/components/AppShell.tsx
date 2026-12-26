@@ -234,6 +234,7 @@ export function AppShell() {
       (message) =>
         typeof document !== "undefined" &&
         (document.hidden ||
+          !document.hasFocus() ||
           activeSection !== "CHAT" ||
           activeConversationId !== message.conversationId)
     );
@@ -249,6 +250,7 @@ export function AppShell() {
               !mutedConvIds.includes(message.conversationId) &&
               (typeof document !== "undefined" &&
                 (document.hidden ||
+                  !document.hasFocus() ||
                   activeSection !== "CHAT" ||
                   activeConversationId !== message.conversationId))
           )

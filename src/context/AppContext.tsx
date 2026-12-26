@@ -1217,6 +1217,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       const shouldAlert = newlyArrived.some(
         (message) =>
           document.hidden ||
+          !document.hasFocus() ||
           activeSection !== "CHAT" ||
           activeConversationId !== message.conversationId
       );
@@ -5661,7 +5662,12 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     }
     if (newest && newest.id !== lastNotifiedMsgIdRef.current) {
       lastNotifiedMsgIdRef.current = newest.id;
-      if (document.hidden || activeSection !== "CHAT" || activeConversationId !== newest.convId) {
+      if (
+        document.hidden ||
+        !document.hasFocus() ||
+        activeSection !== "CHAT" ||
+        activeConversationId !== newest.convId
+      ) {
         try {
           new Notification(`${newest.sender} · Satır Arası`, {
             body: newest.body.slice(0, 120),

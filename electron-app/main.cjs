@@ -37,6 +37,38 @@ let queuedAuthDeepLink;
 let updateState = { status: "idle", percent: 0 };
 let isQuitting = false;
 const registeredGlobalShortcuts = new Set();
+const windowStateFileName = "versetone-window-state.json";
+
+function readWindowState() {
+  try {
+    const fsSync = require("node:fs");
+    return JSON.parse(
+      fsSync.readFileSync(
+        path.join(app.getPath("userData"), windowStateFileName),
+        "utf8"
+      )
+    );
+  } catch {
+    return null;
+  }
+}
+
+function saveWindowState() {
+  if (!mainWindow || mainWindow.isDestroyed()) return;
+  try {
+    const fsSync = require("node:fs");
+    fsSync.writeFileSync(
+      path.join(app.getPath("userData"), windowStateFileName),
+      JSON.stringify({
+        bounds: mainWindow.getBounds(),
+        isMaximized: mainWindow.isMaximized(),
+      }),
+      "utf8"
+    );
+  } catch (error) {
+    console.error("Pencere konumu kaydedilemedi.", error);
+  }
+}
 
 const hasSingleInstanceLock = app.requestSingleInstanceLock();
 if (!hasSingleInstanceLock) {
@@ -474,9 +506,21 @@ function registerScreenPickerHandlers() {
 }
 
 function createMainWindow() {
+  const savedWindowState = readWindowState();
+  const bounds =
+    savedWindowState?.bounds &&
+    Number.isFinite(savedWindowState.bounds.width) &&
+    Number.isFinite(savedWindowState.bounds.height) &&
+    savedWindowState.bounds.width >= 920 &&
+    savedWindowState.bounds.height >= 640
+      ? savedWindowState.bounds
+      : null;
   mainWindow = new BrowserWindow({
-    width: 1440,
-    height: 920,
+    ...(bounds || { width: 1440, height: 920 }),
+    width: bounds?.width || 1440,
+    height: bounds?.height || 920,
+    x: bounds?.x,
+    y: bounds?.y,
     minWidth: 920,
     minHeight: 640,
     show: false,
@@ -498,7 +542,14 @@ function createMainWindow() {
   });
 
   configureWebContents(mainWindow.webContents, { allowGoogleLoginPopup: true });
-  mainWindow.once("ready-to-show", () => mainWindow.show());
+  mainWindow.once("ready-to-show", () => {
+    if (savedWindowState?.isMaximized) mainWindow.maximize();
+    mainWindow.show();
+  });
+  mainWindow.on("resize", saveWindowState);
+  mainWindow.on("move", saveWindowState);
+  mainWindow.on("maximize", saveWindowState);
+  mainWindow.on("unmaximize", saveWindowState);
   mainWindow.webContents.on("did-start-loading", () => {
     mainPageLoaded = false;
   });
@@ -529,6 +580,7 @@ function createMainWindow() {
     void mainWindow.loadFile(path.join(__dirname, "offline.html"));
   });
   mainWindow.on("close", (event) => {
+    saveWindowState();
     if (process.platform === "win32" && !isQuitting) {
       event.preventDefault();
       mainWindow.hide();
@@ -585,9 +637,7 @@ function registerMessageNotificationHandler() {
       typeof payload.conversationId !== "string" ||
       payload.conversationId.length > 200 ||
       typeof payload.title !== "string" ||
-      typeof payload.body !== "string" ||
-      (payload.activeSection === "CHAT" &&
-        payload.activeConversationId === payload.conversationId)
+      typeof payload.body !== "string"
     ) {
       return;
     }
@@ -813,7 +863,7 @@ function registerUpdateHandlers() {
       throw new Error("Güncelleme yükleme isteği reddedildi.");
     }
     if (updateState.status !== "downloaded") return false;
-    autoUpdater.quitAndInstall(true, true);
+    autoUpdater.quitAndInstall(false, true);
     return true;
   });
 }
