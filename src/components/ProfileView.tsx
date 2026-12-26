@@ -26,6 +26,7 @@ import {
   getFontClass,
 } from "@/lib/constants";
 import { PostCard } from "./PostCard";
+import { UserDisplayName } from "./UserDisplayName";
 
 export function ProfileView() {
   const {
@@ -472,7 +473,13 @@ export function ProfileView() {
 
               <div className="flex-1">
                 <div className="flex flex-wrap items-center gap-2.5">
-                  <h1 className="text-2xl font-bold text-white">{user.nickname}</h1>
+                  <h1 className="text-2xl font-bold text-white">
+                    <UserDisplayName
+                      user={user}
+                      level={getUserLevel(user.id)}
+                      badgeSize="profile"
+                    />
+                  </h1>
                   {isOnline && (
                     <span className="inline-flex items-center gap-1 rounded-full border border-emerald-500/30 bg-emerald-500/15 px-2 py-0.5 text-[10px] font-semibold text-emerald-300">
                       <span className="h-1.5 w-1.5 rounded-full bg-emerald-400 animate-pulse" />
@@ -506,7 +513,7 @@ export function ProfileView() {
                   )}
                 </div>
 
-                {badges.length > 0 && (
+                {user.showBadges !== false && badges.length > 0 && (
                   <div className="mt-3 flex flex-wrap gap-1.5">
                     {badges.map((b) => (
                       <span

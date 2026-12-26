@@ -17,7 +17,7 @@ import {
   ShieldCheck,
 } from "lucide-react";
 import { useApp } from "@/context/AppContext";
-import { callSfx, startRing } from "@/lib/callSounds";
+import { callSfx, startRing, startRoomJoinSound } from "@/lib/callSounds";
 import { AudioDeviceSelector } from "@/components/AudioDeviceSelector";
 import {
   createDenoisedMicPipeline,
@@ -123,6 +123,9 @@ export function VoiceCallPanel() {
   const {
     currentUser,
     showToast,
+    muteUiSounds,
+    getUserLevel,
+    isAdmin,
     volume,
     apiBaseUrl,
     activeSection,
@@ -141,6 +144,7 @@ export function VoiceCallPanel() {
     communityRooms,
     activeCommunityRoomId,
   } = useApp();
+  const hasPlusStreamAccess = isAdmin || getUserLevel(currentUser.id) >= 10;
   const isDesktopApp = useSyncExternalStore(
     subscribeToNoDesktopEvents,
     getIsDesktopApp,
@@ -195,6 +199,9 @@ export function VoiceCallPanel() {
   const [viewedChatCall, setViewedChatCall] = useState<RemoteCallData | null>(null);
   const [isInCall, setIsInCall] = useState(false);
   const [peerConnected, setPeerConnected] = useState(false);
+  const [joinSoundActive, setJoinSoundActive] = useState(false);
+  const joinSoundStopRef = useRef<(() => void) | null>(null);
+  const joinSoundTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const [isMuted, setIsMuted] = useState(false);
   const [isDeafened, setIsDeafened] = useState(false);
   const [isNoiseSuppression, setIsNoiseSuppression] = useState(true);
@@ -436,6 +443,28 @@ export function VoiceCallPanel() {
   const consecutiveNullPollsRef = useRef<number>(0);
   const lastTriggerRef = useRef<number>(0);
   const recentlyLeftCallsRef = useRef<Map<string, number>>(new Map());
+  const muteUiSoundsRef = useRef(muteUiSounds);
+  useEffect(() => {
+    muteUiSoundsRef.current = muteUiSounds;
+  }, [muteUiSounds]);
+
+  const stopCallJoinSound = () => {
+    if (joinSoundTimerRef.current) {
+      clearTimeout(joinSoundTimerRef.current);
+      joinSoundTimerRef.current = null;
+    }
+    joinSoundStopRef.current?.();
+    joinSoundStopRef.current = null;
+    setJoinSoundActive(false);
+  };
+
+  const playCallJoinSound = () => {
+    if (muteUiSoundsRef.current) return;
+    stopCallJoinSound();
+    joinSoundStopRef.current = startRoomJoinSound();
+    setJoinSoundActive(true);
+    joinSoundTimerRef.current = setTimeout(stopCallJoinSound, 900);
+  };
 
   const postSignal = (payload: Record<string, unknown>) => {
     postChainRef.current = postChainRef.current.then(() =>
@@ -513,6 +542,7 @@ export function VoiceCallPanel() {
   };
 
   const leaveCallLocal = (notifyServer: boolean) => {
+    stopCallJoinSound();
     if (isInCallRef.current) {
       callSfx.ended();
     }
@@ -1429,7 +1459,7 @@ export function VoiceCallPanel() {
         }
         if (!entry.connected) {
           entry.connected = true;
-          callSfx.connected();
+          playCallJoinSound();
           recomputePeerConnected();
         }
       } else if (
@@ -1501,7 +1531,6 @@ export function VoiceCallPanel() {
     callJoinGuardUntilRef.current = Date.now() + 5000;
     isInCallRef.current = true;
     setIsInCall(true);
-    callSfx.connected();
 
     try {
       const payload = JSON.stringify({
@@ -2006,18 +2035,37 @@ export function VoiceCallPanel() {
     }
 
     try {
+      const effectiveQuality: typeof screenQuality =
+        screenQuality === "4K"
+          ? hasPlusStreamAccess
+            ? "1440p"
+            : "1080p"
+          : !hasPlusStreamAccess && screenQuality === "1440p"
+            ? "1080p"
+            : screenQuality;
+      const effectiveFps = (
+        hasPlusStreamAccess ? screenFps : Math.min(screenFps, 60)
+      ) as 30 | 60 | 90 | 120;
+      if (effectiveQuality !== screenQuality) {
+        setScreenQuality(effectiveQuality);
+        showToast("2K yayın için Seviye 10 Versetone Plus gerekir.");
+      }
+      if (effectiveFps !== screenFps) {
+        setScreenFps(effectiveFps);
+        showToast("60 FPS üzeri yayın için Seviye 10 Versetone Plus gerekir.");
+      }
       const qMap = {
         "720p": { width: 1280, height: 720, maxBitrate: 2_500_000 },
         "1080p": { width: 1920, height: 1080, maxBitrate: 5_000_000 },
         "1440p": { width: 2560, height: 1440, maxBitrate: 9_000_000 },
         "4K": { width: 3840, height: 2160, maxBitrate: 16_000_000 },
       } as const;
-      const cfg = qMap[screenQuality];
+      const cfg = qMap[effectiveQuality];
       const displayStream = await navigator.mediaDevices.getDisplayMedia({
         video: {
           width: { ideal: cfg.width, max: cfg.width },
           height: { ideal: cfg.height, max: cfg.height },
-          frameRate: { ideal: screenFps, max: screenFps },
+          frameRate: { ideal: effectiveFps, max: effectiveFps },
         },
         audio: shareSystemAudio
           ? ({
@@ -2132,7 +2180,7 @@ export function VoiceCallPanel() {
             outgoingScreenAudioStream
           );
         }
-        applyScreenSenderQuality(sender, cfg.maxBitrate, screenFps);
+        applyScreenSenderQuality(sender, cfg.maxBitrate, effectiveFps);
       });
       isScreenSharingRef.current = true;
       setIsScreenSharing(true);
@@ -2174,7 +2222,7 @@ export function VoiceCallPanel() {
       await triggerRenegotiationAll(Math.floor(cfg.maxBitrate / 1000));
       peersRef.current.forEach((entry) => {
         if (entry.screenSender) {
-          applyScreenSenderQuality(entry.screenSender, cfg.maxBitrate, screenFps);
+          applyScreenSenderQuality(entry.screenSender, cfg.maxBitrate, effectiveFps);
         }
       });
       callSfx.screenOn();
@@ -2319,6 +2367,17 @@ export function VoiceCallPanel() {
             </button>
 
             <div className="flex items-center gap-1.5 shrink-0">
+              {joinSoundActive && (
+                <button
+                  type="button"
+                  onClick={stopCallJoinSound}
+                  title="Giriş sesini durdur"
+                  aria-label="Giriş sesini durdur"
+                  className="rounded-lg bg-indigo-500/20 p-1.5 text-indigo-200 hover:bg-indigo-500/35"
+                >
+                  <VolumeX className="h-3.5 w-3.5" />
+                </button>
+              )}
               <button
                 type="button"
                 onClick={toggleMute}
@@ -2512,6 +2571,17 @@ export function VoiceCallPanel() {
           </div>
 
           <div className="flex flex-wrap items-center gap-1.5">
+            {joinSoundActive && (
+              <button
+                type="button"
+                onClick={stopCallJoinSound}
+                title="Giriş sesini durdur"
+                className="flex items-center gap-1 rounded-lg bg-indigo-500/20 px-2.5 py-1.5 text-[11px] font-medium text-indigo-200 hover:bg-indigo-500/35"
+              >
+                <VolumeX className="h-3.5 w-3.5" />
+                <span>Giriş sesini durdur</span>
+              </button>
+            )}
             <button
               type="button"
               onClick={toggleMute}
@@ -2594,7 +2664,22 @@ export function VoiceCallPanel() {
             <select
               value={screenQuality}
               onChange={(e) => {
-                const q = e.target.value as "720p" | "1080p" | "1440p" | "4K";
+                const selected = e.target.value as "720p" | "1080p" | "1440p" | "4K";
+                const q =
+                  selected === "4K"
+                    ? hasPlusStreamAccess
+                      ? "1440p"
+                      : "1080p"
+                    : !hasPlusStreamAccess && selected === "1440p"
+                      ? "1080p"
+                      : selected;
+                if (q !== selected) {
+                  showToast(
+                    hasPlusStreamAccess
+                      ? "Yayın çözünürlüğü en fazla 2K olabilir."
+                      : "2K yayın için Seviye 10 Versetone Plus gerekir."
+                  );
+                }
                 setScreenQuality(q);
                 if (isScreenSharing && screenStreamRef.current) {
                   const qMap = {
@@ -2629,14 +2714,21 @@ export function VoiceCallPanel() {
             >
               <option value="720p">720p</option>
               <option value="1080p">1080p</option>
-              <option value="1440p">2K (1440p)</option>
-              <option value="4K">4K (2160p)</option>
+              <option value="1440p" disabled={!hasPlusStreamAccess}>
+                2K (1440p){hasPlusStreamAccess ? "" : " · Plus"}
+              </option>
             </select>
 
             <select
               value={screenFps}
               onChange={(e) => {
-                const fps = Number(e.target.value) as 30 | 60 | 90 | 120;
+                const selectedFps = Number(e.target.value) as 30 | 60 | 90 | 120;
+                const fps = (
+                  hasPlusStreamAccess ? selectedFps : Math.min(selectedFps, 60)
+                ) as 30 | 60 | 90 | 120;
+                if (fps !== selectedFps) {
+                  showToast("90/120 FPS yayın için Seviye 10 Versetone Plus gerekir.");
+                }
                 setScreenFps(fps);
                 if (isScreenSharing && screenStreamRef.current) {
                   const vt = screenStreamRef.current.getVideoTracks()[0];
@@ -2661,8 +2753,12 @@ export function VoiceCallPanel() {
             >
               <option value={30}>30 FPS</option>
               <option value={60}>60 FPS</option>
-              <option value={90}>90 FPS</option>
-              <option value={120}>120 FPS</option>
+              <option value={90} disabled={!hasPlusStreamAccess}>
+                90 FPS{hasPlusStreamAccess ? "" : " · Plus"}
+              </option>
+              <option value={120} disabled={!hasPlusStreamAccess}>
+                120 FPS{hasPlusStreamAccess ? "" : " · Plus"}
+              </option>
             </select>
 
             <button

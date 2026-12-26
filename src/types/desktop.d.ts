@@ -34,6 +34,8 @@ interface VersetoneDesktopApi {
     title: string;
     body: string;
     silent: boolean;
+    activeSection?: string;
+    activeConversationId?: string | null;
   }) => void;
   onOpenConversation: (callback: (conversationId: string) => void) => () => void;
   saveServerBackup: (backup: unknown) => Promise<boolean>;

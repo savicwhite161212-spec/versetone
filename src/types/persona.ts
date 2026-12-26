@@ -110,6 +110,9 @@ export interface UserProfile {
   nickname: string;
   avatarUrl?: string;
   bannerTheme?: string;
+  nicknameStyle?: "NORMAL" | "ITALIC" | "SERIF";
+  nicknameColor?: string;
+  showBadges?: boolean;
   bio: string;
   currentMood: string;
   featuredQuote?: BookQuote;

@@ -27,6 +27,7 @@ import { FontStyle, HighlightColor, Post, UserProfile } from "@/types/persona";
 import { useApp } from "@/context/AppContext";
 import { useTextHistory } from "@/hooks/useTextHistory";
 import { formatRelativeTime, formatSeconds, getFontClass, HIGHLIGHT_COLORS } from "@/lib/constants";
+import { UserDisplayName } from "./UserDisplayName";
 
 function renderStyledAndHighlightedContent(
   content: string,
@@ -149,6 +150,9 @@ export function PostCard({ post }: { post: Post }) {
     deletePost,
     editPost,
     isAdmin,
+    isAdminVerified,
+    adminDeletePost,
+    getUserLevel,
     showToast,
     requestConfirm,
   } = useApp();
@@ -362,9 +366,11 @@ export function PostCard({ post }: { post: Post }) {
           )}
           <div>
             <div className="flex items-center gap-2">
-              <span className="text-sm font-semibold text-white group-hover:text-indigo-300 transition">
-                {author.nickname}
-              </span>
+              <UserDisplayName
+                user={author}
+                level={getUserLevel(author.id)}
+                className="text-sm font-semibold text-white group-hover:text-indigo-300 transition"
+              />
               {author.profileAudio && (
                 <span className="rounded-full bg-emerald-500/15 px-2 py-0.5 text-[10px] text-emerald-300">
                   ♪ Profil Müziği
@@ -704,17 +710,20 @@ export function PostCard({ post }: { post: Post }) {
           )}
         </div>
 
-        {isOwnPost ? (
+        {isOwnPost || (isAdmin && isAdminVerified) ? (
           <button
             onClick={() =>
               requestConfirm({
                 title: "Paylaşımı Sil",
-                message: "Bu paylaşımı silmek istediğine emin misin?",
+                message: isOwnPost
+                  ? "Bu paylaşımı silmek istediğine emin misin?"
+                  : "Bu paylaşımı yetkili olarak kaldırmak istediğine emin misin?",
                 confirmLabel: "Sil",
-                onConfirm: () => deletePost(post.id),
+                onConfirm: () =>
+                  isOwnPost ? deletePost(post.id) : adminDeletePost(post.id),
               })
             }
-            title="Paylaşımı Sil"
+            title={isOwnPost ? "Paylaşımı Sil" : "Yetkili: Paylaşımı Kaldır"}
             className="flex items-center gap-1 rounded-lg px-2.5 py-1.5 text-xs text-rose-400/80 transition hover:bg-rose-500/15 hover:text-rose-300"
           >
             <Trash2 className="h-3.5 w-3.5" />

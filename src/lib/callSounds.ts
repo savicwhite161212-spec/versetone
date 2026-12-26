@@ -79,6 +79,42 @@ export const callSfx = {
   screenOff: () => playTones([800, 600], 0.08),
 };
 
+export function startRoomJoinSound(): () => void {
+  const ctx = getCtx();
+  if (!ctx) return () => {};
+
+  const nodes: OscillatorNode[] = [];
+  const startAt = ctx.currentTime + 0.02;
+  [392, 523, 659, 784].forEach((frequency, index) => {
+    const oscillator = ctx.createOscillator();
+    const gain = ctx.createGain();
+    const start = startAt + index * 0.13;
+    oscillator.type = "sine";
+    oscillator.frequency.setValueAtTime(frequency, start);
+    gain.gain.setValueAtTime(0.0001, start);
+    gain.gain.exponentialRampToValueAtTime(0.09, start + 0.02);
+    gain.gain.exponentialRampToValueAtTime(0.0001, start + 0.2);
+    oscillator.connect(gain);
+    gain.connect(ctx.destination);
+    oscillator.start(start);
+    oscillator.stop(start + 0.21);
+    nodes.push(oscillator);
+  });
+
+  let stopped = false;
+  return () => {
+    if (stopped) return;
+    stopped = true;
+    nodes.forEach((node) => {
+      try {
+        node.stop();
+      } catch {
+        // The oscillator may have ended naturally.
+      }
+    });
+  };
+}
+
 /** Çalma sesi: "incoming" (karşıdan gelen arama) veya "outgoing" (arıyor sesi). */
 export function startRing(kind: "incoming" | "outgoing"): () => void {
   let customAudio: HTMLAudioElement | null = null;

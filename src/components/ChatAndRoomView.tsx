@@ -2013,28 +2013,32 @@ export function ChatAndRoomView() {
                                 );
                                 setEditingMsgId(null);
                               }}
-                              className="flex items-center gap-1.5"
+                              className="min-w-[240px] max-w-[70vw] space-y-2"
                             >
-                              <input
-                                type="text"
+                              <textarea
                                 value={editingBody}
                                 onChange={(e) => setEditingBody(e.target.value)}
                                 autoFocus
-                                className="rounded-lg bg-black/40 px-2 py-1 text-xs text-white focus:outline-none"
+                                rows={3}
+                                maxLength={2000}
+                                className="block w-full resize-none rounded-xl border border-indigo-400/30 bg-[#090b10]/80 px-3 py-2 text-sm leading-5 text-white placeholder-gray-500 focus:border-indigo-400 focus:outline-none"
                               />
-                              <button
-                                type="submit"
-                                className="rounded bg-emerald-500 px-2 py-1 text-[10px] font-semibold text-black"
-                              >
-                                Kaydet
-                              </button>
-                              <button
-                                type="button"
-                                onClick={() => setEditingMsgId(null)}
-                                className="rounded bg-white/10 px-2 py-1 text-[10px]"
-                              >
-                                İptal
-                              </button>
+                              <div className="flex justify-end gap-2">
+                                <button
+                                  type="button"
+                                  onClick={() => setEditingMsgId(null)}
+                                  className="rounded-lg px-3 py-1.5 text-xs font-medium text-gray-300 hover:bg-white/10"
+                                >
+                                  İptal
+                                </button>
+                                <button
+                                  type="submit"
+                                  disabled={!editingBody.trim()}
+                                  className="rounded-lg bg-emerald-500 px-3 py-1.5 text-xs font-semibold text-black hover:bg-emerald-400 disabled:cursor-not-allowed disabled:opacity-40"
+                                >
+                                  Kaydet
+                                </button>
+                              </div>
                             </form>
                           ) : (
                             m.body && (

@@ -81,6 +81,7 @@ export function AppShell() {
   const {
     activeSection,
     setActiveSection,
+    activeConversationId,
     setActiveConversationId,
     activeSubTab,
     setActiveSubTab,
@@ -229,14 +230,28 @@ export function AppShell() {
     );
     if (newMessages.length === 0) return;
 
+    const visibleToasts = newMessages.filter(
+      (message) =>
+        typeof document !== "undefined" &&
+        (document.hidden ||
+          activeSection !== "CHAT" ||
+          activeConversationId !== message.conversationId)
+    );
     setIncomingMessageToasts((previous) =>
-      [...previous, ...newMessages].slice(-4)
+      [...previous, ...visibleToasts].slice(-4)
     );
     const desktop = window.versetoneDesktop;
     if (desktop?.isDesktopApp && desktopNotificationsEnabled && !doNotDisturb) {
       const latestByConversation = new Map(
         newMessages
-          .filter((message) => !mutedConvIds.includes(message.conversationId))
+          .filter(
+            (message) =>
+              !mutedConvIds.includes(message.conversationId) &&
+              (typeof document !== "undefined" &&
+                (document.hidden ||
+                  activeSection !== "CHAT" ||
+                  activeConversationId !== message.conversationId))
+          )
           .map((message) => [message.conversationId, message])
       );
       for (const message of [...latestByConversation.values()].slice(-3)) {
@@ -248,6 +263,8 @@ export function AppShell() {
               ? `Sana yeni mesaj gönderdi: ${message.preview}`
               : `${message.conversationLabel}: ${message.preview}`,
           silent: muteUiSounds,
+          activeSection,
+          activeConversationId,
         });
       }
     }
@@ -273,6 +290,8 @@ export function AppShell() {
     doNotDisturb,
     muteUiSounds,
     mutedConvIds,
+    activeSection,
+    activeConversationId,
   ]);
 
   useEffect(() => {

@@ -534,7 +534,7 @@ const mergeProfiles = (
   return Array.from(map.values());
 };
 
-const playNotificationChime = () => {
+const playChime = (frequencies: [number, number]) => {
   if (typeof window === "undefined") return;
   try {
     const AudioCtx =
@@ -548,8 +548,8 @@ const playNotificationChime = () => {
     const osc1 = ctx.createOscillator();
     const gain1 = ctx.createGain();
     osc1.type = "sine";
-    osc1.frequency.setValueAtTime(880, now);
-    osc1.frequency.setValueAtTime(1174.66, now + 0.08);
+    osc1.frequency.setValueAtTime(frequencies[0], now);
+    osc1.frequency.setValueAtTime(frequencies[1], now + 0.08);
     gain1.gain.setValueAtTime(0.001, now);
     gain1.gain.exponentialRampToValueAtTime(0.12, now + 0.02);
     gain1.gain.exponentialRampToValueAtTime(0.001, now + 0.24);
@@ -562,6 +562,8 @@ const playNotificationChime = () => {
     // ignore audio autoplay restriction
   }
 };
+const playNotificationChime = () => playChime([659.25, 880]);
+const playMentionChime = () => playChime([698.46, 987.77]);
 
 const AppContext = createContext<AppContextValue | null>(null);
 
@@ -1175,7 +1177,12 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
           Boolean(c.memberIds?.includes(currentUser.id))
     );
     const allIds = new Set<string>();
-    const newlyArrived: { senderName: string; body: string }[] = [];
+    const newlyArrived: {
+      conversationId: string;
+      senderName: string;
+      body: string;
+      isMention: boolean;
+    }[] = [];
 
     for (const c of myConvs) {
       for (const m of c.messages) {
@@ -1186,8 +1193,14 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
           m.senderId !== currentUser.id
         ) {
           newlyArrived.push({
+            conversationId: c.id,
             senderName: m.senderNickname || "Yeni Mesaj",
             body: m.body || "Medya gönderdi",
+            isMention:
+              Boolean(currentUser.nickname) &&
+              (m.body || "").toLocaleLowerCase().includes(
+                `@${currentUser.nickname}`.toLocaleLowerCase()
+              ),
           });
         }
       }
@@ -1201,11 +1214,20 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     seenMessageIdsRef.current = allIds;
 
     if (newlyArrived.length > 0) {
-      const notLookingAtChat =
-        activeSection !== "CHAT" ||
-        (typeof document !== "undefined" && document.hidden);
-      if (notLookingAtChat) {
-        if (!muteUiSounds && !doNotDisturb) playNotificationChime();
+      const shouldAlert = newlyArrived.some(
+        (message) =>
+          document.hidden ||
+          activeSection !== "CHAT" ||
+          activeConversationId !== message.conversationId
+      );
+      if (shouldAlert) {
+        if (!muteUiSounds && !doNotDisturb) {
+          if (newlyArrived.some((message) => message.isMention)) {
+            playMentionChime();
+          } else {
+            playNotificationChime();
+          }
+        }
       }
     }
   }, [
@@ -1214,6 +1236,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     isGuest,
     currentUser.id,
     activeSection,
+    activeConversationId,
     muteUiSounds,
     doNotDisturb,
   ]);

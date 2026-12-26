@@ -585,7 +585,9 @@ function registerMessageNotificationHandler() {
       typeof payload.conversationId !== "string" ||
       payload.conversationId.length > 200 ||
       typeof payload.title !== "string" ||
-      typeof payload.body !== "string"
+      typeof payload.body !== "string" ||
+      (payload.activeSection === "CHAT" &&
+        payload.activeConversationId === payload.conversationId)
     ) {
       return;
     }

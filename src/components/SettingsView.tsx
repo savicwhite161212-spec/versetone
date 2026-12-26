@@ -34,6 +34,7 @@ import { FontStyle, JournalLockType, TrackInfo } from "@/types/persona";
 import { PostCard } from "./PostCard";
 import { PatternLockGrid } from "./PatternLockGrid";
 import { RealSongSearch } from "./RealSongSearch";
+import { UserDisplayName } from "./UserDisplayName";
 
 export function SettingsView() {
   const {
@@ -117,6 +118,15 @@ export function SettingsView() {
 
   // Profile form state
   const [nickname, setNickname] = useState(currentUser.nickname);
+  const [nicknameStyle, setNicknameStyle] = useState(
+    currentUser.nicknameStyle || "NORMAL"
+  );
+  const [nicknameColor, setNicknameColor] = useState(
+    currentUser.nicknameColor || "#f3f4f6"
+  );
+  const [showBadges, setShowBadges] = useState(
+    currentUser.showBadges !== false
+  );
   const {
     value: bio,
     setValue: setBio,
@@ -333,6 +343,9 @@ export function SettingsView() {
     updateCurrentUser({
       bio: bio.trim(),
       currentMood: mood,
+      nicknameStyle,
+      nicknameColor,
+      showBadges,
       featuredQuote: quoteText.trim()
         ? {
             id: "q_me",
@@ -544,6 +557,61 @@ export function SettingsView() {
                 className="w-full rounded-xl border border-white/10 bg-[#0F1115] px-3.5 py-2.5 text-sm text-white placeholder-gray-500 focus:border-indigo-500 focus:outline-none"
               />
             </div>
+          </div>
+
+          <div className="rounded-xl border border-white/10 bg-[#0F1115] p-4">
+            <div className="mb-3 text-xs font-semibold text-indigo-200">
+              İsim görünümü ve etiketler
+            </div>
+            <div className="flex flex-wrap items-center gap-2">
+              {(
+                [
+                  ["NORMAL", "Normal"],
+                  ["ITALIC", "İtalik"],
+                  ["SERIF", "Serif"],
+                ] as const
+              ).map(([value, label]) => (
+                <button
+                  key={value}
+                  type="button"
+                  onClick={() => setNicknameStyle(value)}
+                  className={`rounded-lg px-3 py-1.5 text-xs ${
+                    nicknameStyle === value
+                      ? "bg-indigo-500 text-white"
+                      : "bg-white/5 text-gray-300"
+                  }`}
+                >
+                  {label}
+                </button>
+              ))}
+              <input
+                aria-label="Nickname rengi"
+                type="color"
+                value={nicknameColor}
+                onChange={(event) => setNicknameColor(event.target.value)}
+                className="h-8 w-10 cursor-pointer rounded-md border border-white/15 bg-transparent p-0.5"
+              />
+              <span className="text-xs text-gray-400">Önizleme:</span>
+              <UserDisplayName
+                user={{
+                  nickname: nickname.trim() || currentUser.nickname,
+                  nicknameStyle,
+                  nicknameColor,
+                  showBadges,
+                }}
+                level={10}
+                className="text-sm font-semibold"
+              />
+            </div>
+            <label className="mt-4 flex cursor-pointer items-center gap-2 text-xs text-gray-300">
+              <input
+                type="checkbox"
+                checked={showBadges}
+                onChange={(event) => setShowBadges(event.target.checked)}
+                className="accent-indigo-500"
+              />
+              Seviye ve ödül etiketlerimi profilimde ve paylaşımlarımda göster
+            </label>
           </div>
 
           <div>

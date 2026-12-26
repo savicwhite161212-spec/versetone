@@ -685,7 +685,7 @@ export function ListeningRoomAudioHost() {
     Boolean(effectivePreviewUrl) &&
     !ytResolving &&
     !needsYtResolve &&
-    (!ytId || usePreviewFallback || isDesktopApp);
+    (usePreviewFallback || (!ytId && roomYtCandidates.length === 0));
 
   return (
     <>
