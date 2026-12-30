@@ -75,6 +75,8 @@ export function ChatAndRoomView() {
     conversations,
     activeConversationId,
     setActiveConversationId,
+    isRemoteLoaded,
+    isGuest,
     setActiveSection,
     users,
     currentUser,
@@ -554,6 +556,58 @@ export function ChatAndRoomView() {
     myConversations.find((c) => c.id === activeConversationId) ||
     displayedConversations[0] ||
     myConversations[0];
+  const chatSelectionUserRef = useRef<string | null>(null);
+  useEffect(() => {
+    if (!isRemoteLoaded && !isGuest) return;
+    const storageKey = `satir_arasi_active_conversation_${currentUser.id}`;
+    const userChanged = chatSelectionUserRef.current !== currentUser.id;
+    if (userChanged) {
+      chatSelectionUserRef.current = currentUser.id;
+      try {
+        const savedId = localStorage.getItem(storageKey);
+        if (savedId && myConversations.some((conversation) => conversation.id === savedId)) {
+          if (activeConversationId !== savedId) setActiveConversationId(savedId);
+          return;
+        }
+      } catch (error) {
+        console.error("Seçili sohbet geri yüklenemedi.", error);
+      }
+      const initialConversation = displayedConversations[0] || myConversations[0];
+      if (initialConversation) {
+        setActiveConversationId(initialConversation.id);
+      } else if (activeConversationId) {
+        setActiveConversationId(null);
+      }
+      return;
+    }
+
+    if (
+      activeConversationId &&
+      myConversations.some((conversation) => conversation.id === activeConversationId)
+    ) {
+      try {
+        localStorage.setItem(storageKey, activeConversationId);
+      } catch (error) {
+        console.error("Seçili sohbet kaydedilemedi.", error);
+      }
+      return;
+    }
+
+    const fallbackConversation = displayedConversations[0] || myConversations[0];
+    if (fallbackConversation) {
+      setActiveConversationId(fallbackConversation.id);
+    } else if (activeConversationId) {
+      setActiveConversationId(null);
+    }
+  }, [
+    activeConversationId,
+    currentUser.id,
+    displayedConversations,
+    isGuest,
+    isRemoteLoaded,
+    myConversations,
+    setActiveConversationId,
+  ]);
   const activeTypingUsers = activeConv
     ? typingByConv[activeConv.id] || []
     : [];
@@ -786,7 +840,13 @@ export function ChatAndRoomView() {
 
   const handleSend = (e: React.FormEvent) => {
     e.preventDefault();
-    if (!activeConv) return;
+    if (
+      !activeConv ||
+      !activeConversationId ||
+      activeConv.id !== activeConversationId
+    ) {
+      return;
+    }
     if (
       !msgText.trim() &&
       !trackTitle.trim() &&
@@ -818,7 +878,7 @@ export function ChatAndRoomView() {
         : undefined;
 
     sendChatMessage(
-      activeConv.id,
+      activeConversationId,
       msgText.trim(),
       trackPayload,
       pendingAttachment || undefined,

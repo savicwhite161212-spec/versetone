@@ -3200,7 +3200,7 @@ export function VoiceCallPanel() {
                           isFullscreen && (isFocused || watchedRemoteIds.length <= 1)
                             ? "h-full w-full object-contain"
                             : isFocused
-                            ? "block max-h-[60vh] w-auto max-w-full object-contain"
+                              ? "block max-h-[min(42dvh,420px)] w-auto max-w-full object-contain sm:max-h-[min(46dvh,460px)] sm:max-w-[min(70vw,820px)]"
                             : "block h-48 sm:h-56 w-auto max-w-full object-contain"
                         } ${controlStatus === "GRANTED" ? "cursor-crosshair" : ""}`}
                       />

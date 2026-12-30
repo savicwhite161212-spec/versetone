@@ -223,7 +223,12 @@ interface AppContextValue {
     maxMembers: 5 | 10 | 0;
     mode: "TEXT" | "VOICE";
     writePermission?: "ALL" | "ADMIN_ONLY";
+    invitedUserIds?: string[];
   }) => boolean;
+  inviteCommunityRoomMembers: (
+    roomId: string,
+    userIds: string[]
+  ) => boolean;
   joinCommunityRoom: (roomId: string, passcode?: string) => boolean;
   leaveCommunityRoom: (roomId: string) => void;
   sendCommunityMessage: (roomId: string, body: string) => void;
@@ -1138,6 +1143,9 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   const syncVersionRef = useRef<number>(0);
   const inFlightSyncsRef = useRef<number>(0);
   const pendingSyncBodyRef = useRef<string | null>(null);
+  const syncRetryTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const syncRetryAttemptRef = useRef(0);
+  const syncFailureNotifiedRef = useRef(false);
   const deletedIdsRef = useRef<Set<string>>(new Set());
   const bumpLocalMutation = () => {
     syncVersionRef.current += 1;
@@ -2206,6 +2214,30 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
             : {}),
         });
 
+        const mergeSyncBodies = (older: string, newer: string) => {
+          const olderBody = JSON.parse(older) as Record<string, unknown>;
+          const newerBody = JSON.parse(newer) as Record<string, unknown>;
+          const deletedIds = new Set([
+            ...(Array.isArray(olderBody.deletedIds)
+              ? olderBody.deletedIds.filter(
+                  (id): id is string => typeof id === "string"
+                )
+              : []),
+            ...(Array.isArray(newerBody.deletedIds)
+              ? newerBody.deletedIds.filter(
+                  (id): id is string => typeof id === "string"
+                )
+              : []),
+          ]);
+          return JSON.stringify({
+            ...olderBody,
+            ...newerBody,
+            ...(deletedIds.size > 0
+              ? { deletedIds: Array.from(deletedIds) }
+              : {}),
+          });
+        };
+
         const sendNext = (bodyStr: string) => {
           inFlightSyncsRef.current += 1;
           fetch(`${apiUrl}/api/sync`, {
@@ -2213,11 +2245,70 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
             headers: { "Content-Type": "application/json" },
             body: bodyStr,
           })
-            .catch(() => {})
+            .then(async (response) => {
+              if (!response.ok) {
+                const result = await response.json().catch(() => null);
+                const error = new Error(
+                  typeof result?.error === "string"
+                    ? result.error
+                    : `Senkronizasyon başarısız (${response.status}).`
+                );
+                Object.assign(error, { status: response.status });
+                throw error;
+              }
+              syncRetryAttemptRef.current = 0;
+              syncFailureNotifiedRef.current = false;
+            })
+            .catch((error: unknown) => {
+              console.error("Veri senkronizasyonu başarısız oldu.", error);
+              if (!syncFailureNotifiedRef.current) {
+                showToast(
+                  error instanceof Error
+                    ? `Bağlantı/senkronizasyon hatası: ${error.message}`
+                    : "Bağlantı sorunu var; veriler yeniden eşitleniyor."
+                );
+                syncFailureNotifiedRef.current = true;
+              }
+              const status =
+                error instanceof Error &&
+                "status" in error &&
+                typeof error.status === "number"
+                  ? error.status
+                  : null;
+              if (
+                status !== null &&
+                status >= 400 &&
+                status < 500 &&
+                status !== 408 &&
+                status !== 429
+              ) {
+                return;
+              }
+              const pending = pendingSyncBodyRef.current;
+              pendingSyncBodyRef.current =
+                pending === null
+                  ? bodyStr
+                  : mergeSyncBodies(bodyStr, pending);
+              if (syncRetryTimerRef.current === null) {
+                const delay = Math.min(
+                  1000 * 2 ** syncRetryAttemptRef.current,
+                  30000
+                );
+                syncRetryAttemptRef.current += 1;
+                syncRetryTimerRef.current = setTimeout(() => {
+                  syncRetryTimerRef.current = null;
+                  if (inFlightSyncsRef.current !== 0) return;
+                  const queued = pendingSyncBodyRef.current;
+                  pendingSyncBodyRef.current = null;
+                  if (queued !== null) sendNext(queued);
+                }, delay);
+              }
+            })
             .finally(() => {
               inFlightSyncsRef.current = Math.max(0, inFlightSyncsRef.current - 1);
               lastLocalMutationAtRef.current = Date.now();
               if (pendingSyncBodyRef.current !== null && inFlightSyncsRef.current === 0) {
+                if (syncRetryTimerRef.current !== null) return;
                 const queued = pendingSyncBodyRef.current;
                 pendingSyncBodyRef.current = null;
                 sendNext(queued);
@@ -2226,9 +2317,17 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         };
 
         if (inFlightSyncsRef.current > 0) {
-          pendingSyncBodyRef.current = payload;
+          pendingSyncBodyRef.current =
+            pendingSyncBodyRef.current === null
+              ? payload
+              : mergeSyncBodies(pendingSyncBodyRef.current, payload);
         } else {
-          sendNext(payload);
+          const queued =
+            pendingSyncBodyRef.current === null
+              ? payload
+              : mergeSyncBodies(pendingSyncBodyRef.current, payload);
+          pendingSyncBodyRef.current = null;
+          sendNext(queued);
         }
       }
     }
@@ -4586,7 +4685,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     const existing = findFavoritesPlaylist();
     if (!existing) {
       const favPl: Playlist = {
-        id: `pl_fav_${currentUser.id}`,
+        id: `pl_fav_${currentUser.id}_${crypto.randomUUID()}`,
         title: "Favori Şarkılarım",
         description: "Favoriye eklediğin şarkılar burada toplanır.",
         authorId: currentUser.id,
@@ -6658,6 +6757,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     maxMembers: 5 | 10 | 0;
     mode: "TEXT" | "VOICE";
     writePermission?: "ALL" | "ADMIN_ONLY";
+    invitedUserIds?: string[];
   }): boolean => {
     if (!requireAuthAction()) return false;
     const minLevel = cfg.kind === "COMMUNITY" ? 5 : 2;
@@ -6689,6 +6789,16 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       writePermission: cfg.writePermission || "ALL",
       moderatorIds: [],
       memberIds: [currentUser.id],
+      invitedUserIds: Array.from(
+        new Set(
+          (cfg.invitedUserIds || []).filter(
+            (id) => id !== currentUser.id && effectiveFriendIds.includes(id)
+          )
+        )
+      ).slice(
+        0,
+        cfg.maxMembers > 0 ? cfg.maxMembers - 1 : Number.MAX_SAFE_INTEGER
+      ),
       allowedSpeakers: [currentUser.id],
       allowedScreenSharers: [currentUser.id],
       speakRequests: [],
@@ -6717,6 +6827,70 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     return true;
   };
 
+  const inviteCommunityRoomMembers = (
+    roomId: string,
+    userIds: string[]
+  ): boolean => {
+    if (!requireAuthAction()) return false;
+    const target = communityRooms.find((room) => room.id === roomId);
+    if (!target) return false;
+    const canInvite =
+      target.ownerId === currentUser.id ||
+      Boolean(target.moderatorIds?.includes(currentUser.id)) ||
+      isAdmin;
+    if (!canInvite) {
+      showToast("Odaya yalnızca kurucu, yöneticiler veya yetkililer davet gönderebilir.");
+      return false;
+    }
+
+    const existingInvites = target.invitedUserIds || [];
+    const candidates = Array.from(
+      new Set(
+        userIds.filter(
+          (id) =>
+            id !== currentUser.id &&
+            effectiveFriendIds.includes(id) &&
+            !target.memberIds.includes(id) &&
+            !existingInvites.includes(id)
+        )
+      )
+    );
+    const availableSlots =
+      target.maxMembers > 0
+        ? Math.max(
+            0,
+            target.maxMembers - target.memberIds.length - existingInvites.length
+          )
+        : candidates.length;
+    const invitees = candidates.slice(0, availableSlots);
+    if (invitees.length === 0) {
+      showToast(
+        availableSlots === 0
+          ? "Odada davet gönderecek boş yer kalmadı."
+          : "Davet edilebilecek yeni arkadaş seçilmedi."
+      );
+      return false;
+    }
+
+    setCommunityRooms((prev) =>
+      prev.map((room) =>
+        room.id === roomId
+          ? {
+              ...room,
+              invitedUserIds: Array.from(
+                new Set([...(room.invitedUserIds || []), ...invitees])
+              ),
+            }
+          : room
+      )
+    );
+    bumpLocalMutation();
+    showToast(
+      `${invitees.length} arkadaşın "${target.name}" odasına davet edildi.`
+    );
+    return true;
+  };
+
   const joinCommunityRoom = (roomId: string, passcode?: string): boolean => {
     if (!requireAuthAction()) return false;
     const target = communityRooms.find((r) => r.id === roomId);
@@ -6725,15 +6899,23 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       setActiveCommunityRoomId(roomId);
       return true;
     }
-    if (target.access === "FRIENDS" && !effectiveFriendIds.includes(target.ownerId) && !isAdmin) {
+    const isInvited = Boolean(target.invitedUserIds?.includes(currentUser.id));
+    if (target.access === "FRIENDS" && !effectiveFriendIds.includes(target.ownerId) && !isAdmin && !isInvited) {
       showToast("Bu oda yalnızca oda sahibinin arkadaşlarına açık.");
       return false;
     }
-    if (target.access === "PASSCODE" && target.passcode && passcode?.trim() !== target.passcode && !isAdmin) {
+    if (target.access === "PASSCODE" && target.passcode && passcode?.trim() !== target.passcode && !isAdmin && !isInvited) {
       showToast("Oda şifresi hatalı.");
       return false;
     }
-    if (target.maxMembers > 0 && target.memberIds.length >= target.maxMembers && !isAdmin) {
+    const reservedInvites = isInvited
+      ? 0
+      : target.invitedUserIds?.length || 0;
+    if (
+      target.maxMembers > 0 &&
+      target.memberIds.length + reservedInvites >= target.maxMembers &&
+      !isAdmin
+    ) {
       showToast(`Oda dolu (maksimum ${target.maxMembers} kişi).`);
       return false;
     }
@@ -6743,6 +6925,9 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
           ? {
               ...r,
               memberIds: Array.from(new Set([...r.memberIds, currentUser.id])),
+              invitedUserIds: (r.invitedUserIds || []).filter(
+                (id) => id !== currentUser.id
+              ),
               allowedSpeakers:
                 r.kind === "COMMUNITY"
                   ? Array.from(new Set([...r.allowedSpeakers, currentUser.id]))
@@ -7123,6 +7308,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         activeCommunityRoomId,
         setActiveCommunityRoomId,
         createCommunityRoom,
+        inviteCommunityRoomMembers,
         joinCommunityRoom,
         leaveCommunityRoom,
         sendCommunityMessage,

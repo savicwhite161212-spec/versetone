@@ -22,6 +22,7 @@ import {
   ShieldBan,
   Trash2,
   Users,
+  UserPlus,
   Volume2,
   X,
 } from "lucide-react";
@@ -32,6 +33,7 @@ export function CommunitiesView() {
   const {
     currentUser,
     users,
+    friendIds,
     isAdmin,
     getUserLevel,
     getUserXp,
@@ -39,6 +41,7 @@ export function CommunitiesView() {
     activeCommunityRoomId,
     setActiveCommunityRoomId,
     createCommunityRoom,
+    inviteCommunityRoomMembers,
     joinCommunityRoom,
     leaveCommunityRoom,
     sendCommunityMessage,
@@ -77,7 +80,10 @@ export function CommunitiesView() {
       if (found) {
         if (found.memberIds.includes(currentUser.id) || isAdmin) {
           setActiveCommunityRoomId(found.id);
-        } else if (found.access === "PASSCODE") {
+        } else if (
+          found.access === "PASSCODE" &&
+          !found.invitedUserIds?.includes(currentUser.id)
+        ) {
           setPasscodePromptRoom(found);
           setPasscodeInput("");
         } else {
@@ -100,6 +106,9 @@ export function CommunitiesView() {
   const [mode, setMode] = useState<"TEXT" | "VOICE">("TEXT");
   const [writePermission, setWritePermission] = useState<"ALL" | "ADMIN_ONLY">("ALL");
   const [showRoomSettings, setShowRoomSettings] = useState(false);
+  const [showRoomInvitePicker, setShowRoomInvitePicker] = useState(false);
+  const [createInviteIds, setCreateInviteIds] = useState<string[]>([]);
+  const [roomInviteIds, setRoomInviteIds] = useState<string[]>([]);
   const [msgText, setMsgText] = useState("");
   const [passcodePromptRoom, setPasscodePromptRoom] = useState<CommunityRoom | null>(null);
   const [passcodeInput, setPasscodeInput] = useState("");
@@ -108,6 +117,12 @@ export function CommunitiesView() {
   const userXp = getUserXp(currentUser.id);
   const requiredLevel = kind === "COMMUNITY" ? 5 : 2;
   const canCreate = userLevel >= requiredLevel || isAdmin;
+  const inviteableFriends = users.filter(
+    (user) =>
+      user.id !== currentUser.id &&
+      friendIds.includes(user.id) &&
+      !blockedUserIds.includes(user.id)
+  );
 
   const activeRoom = communityRooms.find((r) => r.id === activeCommunityRoomId) || null;
   const searchNorm = roomSearch.trim().toLocaleLowerCase("tr-TR");
@@ -153,11 +168,13 @@ export function CommunitiesView() {
       maxMembers,
       mode,
       writePermission: kind === "COMMUNITY" ? writePermission : "ALL",
+      invitedUserIds: createInviteIds,
     });
     if (ok) {
       setName("");
       setDescription("");
       setPasscode("");
+      setCreateInviteIds([]);
       setShowCreate(false);
     }
   };
@@ -404,6 +421,53 @@ export function CommunitiesView() {
             )}
           </div>
 
+          {inviteableFriends.length > 0 && (
+            <div className="space-y-2 rounded-xl border border-indigo-500/20 bg-indigo-500/5 p-3">
+              <div className="text-[11px] font-semibold text-indigo-200">
+                Kurarken arkadaşlarını davet et (isteğe bağlı)
+              </div>
+              <div className="flex max-h-36 flex-wrap gap-2 overflow-y-auto">
+                {inviteableFriends.map((friend) => {
+                  const selected = createInviteIds.includes(friend.id);
+                  const atCapacity =
+                    maxMembers > 0 &&
+                    createInviteIds.length >= maxMembers - 1 &&
+                    !selected;
+                  return (
+                    <label
+                      key={friend.id}
+                      className={`flex cursor-pointer items-center gap-2 rounded-lg border px-2.5 py-1.5 text-xs ${
+                        selected
+                          ? "border-indigo-400/60 bg-indigo-500/20 text-indigo-100"
+                          : "border-white/10 bg-[#0F1115] text-gray-300"
+                      } ${atCapacity ? "cursor-not-allowed opacity-50" : ""}`}
+                    >
+                      <input
+                        type="checkbox"
+                        checked={selected}
+                        disabled={atCapacity}
+                        onChange={() =>
+                          setCreateInviteIds((previous) =>
+                            selected
+                              ? previous.filter((id) => id !== friend.id)
+                              : [...previous, friend.id]
+                          )
+                        }
+                        className="accent-indigo-400"
+                      />
+                      {friend.nickname}
+                    </label>
+                  );
+                })}
+              </div>
+              {maxMembers > 0 && (
+                <div className="text-[10px] text-gray-500">
+                  Kurucu dahil {maxMembers} kişilik sınır geçerli.
+                </div>
+              )}
+            </div>
+          )}
+
           <div className="flex justify-end">
             <button
               type="submit"
@@ -467,6 +531,9 @@ export function CommunitiesView() {
           ) : (
             visibleRooms.map((room) => {
               const isJoined = room.memberIds.includes(currentUser.id);
+              const isInvited = Boolean(
+                room.invitedUserIds?.includes(currentUser.id)
+              );
               const isSelected = activeRoom?.id === room.id;
               return (
                 <div
@@ -505,6 +572,11 @@ export function CommunitiesView() {
                       {room.description && (
                         <div className="truncate text-[11px] text-gray-400">
                           {room.description}
+                        </div>
+                      )}
+                      {isInvited && !isJoined && (
+                        <div className="mt-1 text-[10px] font-semibold text-indigo-300">
+                          Sana davet gönderildi
                         </div>
                       )}
                     </div>
@@ -554,7 +626,11 @@ export function CommunitiesView() {
                         <button
                           type="button"
                           onClick={() => {
-                            if (room.access === "PASSCODE" && !isAdmin) {
+                            if (
+                              room.access === "PASSCODE" &&
+                              !isAdmin &&
+                              !isInvited
+                            ) {
                               setPasscodePromptRoom(room);
                               setPasscodeInput("");
                             } else if (joinCommunityRoom(room.id)) {
@@ -563,7 +639,7 @@ export function CommunitiesView() {
                           }}
                           className="rounded-lg bg-indigo-600 px-3 py-1 text-[11px] font-semibold text-white hover:bg-indigo-500"
                         >
-                          Katıl
+                          {isInvited ? "Daveti Kabul Et" : "Katıl"}
                         </button>
                       )}
                     </div>
@@ -623,6 +699,25 @@ export function CommunitiesView() {
                     <Users className="h-3.5 w-3.5" />
                     <span>{activeRoom.memberIds.length}</span>
                   </button>
+                  {(activeRoom.ownerId === currentUser.id ||
+                    (activeRoom.moderatorIds || []).includes(currentUser.id) ||
+                    isAdmin) && (
+                    <button
+                      type="button"
+                      onClick={() =>
+                        setShowRoomInvitePicker((visible) => !visible)
+                      }
+                      title="Arkadaşlarını davet et"
+                      className={`flex items-center gap-1 rounded-lg border px-2.5 py-1.5 text-[11px] transition ${
+                        showRoomInvitePicker
+                          ? "border-indigo-400/50 bg-indigo-500/20 text-indigo-100"
+                          : "border-white/10 bg-white/5 text-gray-200 hover:bg-white/15"
+                      }`}
+                    >
+                      <UserPlus className="h-3.5 w-3.5" />
+                      <span className="hidden sm:inline">Davet Et</span>
+                    </button>
+                  )}
                   <button
                     type="button"
                     onClick={() => setShowPollCreator((v) => !v)}
@@ -709,6 +804,94 @@ export function CommunitiesView() {
                   )}
                 </div>
               </div>
+
+              {showRoomInvitePicker &&
+                (activeRoom.ownerId === currentUser.id ||
+                  (activeRoom.moderatorIds || []).includes(currentUser.id) ||
+                  isAdmin) && (
+                  <div className="border-b border-indigo-500/25 bg-indigo-950/20 px-4 py-3 space-y-2">
+                    <div className="text-[11px] font-semibold text-indigo-200">
+                      Arkadaşlarını davet et
+                    </div>
+                    {inviteableFriends.filter(
+                      (friend) =>
+                        !activeRoom.memberIds.includes(friend.id) &&
+                        !activeRoom.invitedUserIds?.includes(friend.id)
+                    ).length === 0 ? (
+                      <p className="text-[11px] text-gray-400">
+                        Davet edilebilecek arkadaşın kalmadı veya odada boş yer yok.
+                      </p>
+                    ) : (
+                      <>
+                        <div className="flex max-h-32 flex-wrap gap-2 overflow-y-auto">
+                          {inviteableFriends
+                            .filter(
+                              (friend) =>
+                                !activeRoom.memberIds.includes(friend.id) &&
+                                !activeRoom.invitedUserIds?.includes(friend.id)
+                            )
+                            .map((friend) => {
+                              const selected = roomInviteIds.includes(friend.id);
+                              const pendingInvites =
+                                activeRoom.invitedUserIds?.length || 0;
+                              const atCapacity =
+                                activeRoom.maxMembers > 0 &&
+                                activeRoom.memberIds.length +
+                                  pendingInvites +
+                                  roomInviteIds.length >=
+                                  activeRoom.maxMembers &&
+                                !selected;
+                              return (
+                                <label
+                                  key={friend.id}
+                                  className={`flex cursor-pointer items-center gap-2 rounded-lg border px-2.5 py-1.5 text-xs ${
+                                    selected
+                                      ? "border-indigo-400/60 bg-indigo-500/20 text-indigo-100"
+                                      : "border-white/10 bg-[#0F1115] text-gray-300"
+                                  } ${atCapacity ? "cursor-not-allowed opacity-50" : ""}`}
+                                >
+                                  <input
+                                    type="checkbox"
+                                    checked={selected}
+                                    disabled={atCapacity}
+                                    onChange={() =>
+                                      setRoomInviteIds((previous) =>
+                                        selected
+                                          ? previous.filter((id) => id !== friend.id)
+                                          : [...previous, friend.id]
+                                      )
+                                    }
+                                    className="accent-indigo-400"
+                                  />
+                                  {friend.nickname}
+                                </label>
+                              );
+                            })}
+                        </div>
+                        <div className="flex justify-end">
+                          <button
+                            type="button"
+                            disabled={roomInviteIds.length === 0}
+                            onClick={() => {
+                              if (
+                                inviteCommunityRoomMembers(
+                                  activeRoom.id,
+                                  roomInviteIds
+                                )
+                              ) {
+                                setRoomInviteIds([]);
+                                setShowRoomInvitePicker(false);
+                              }
+                            }}
+                            className="rounded-lg bg-indigo-500 px-3 py-1.5 text-[11px] font-semibold text-white hover:bg-indigo-400 disabled:cursor-not-allowed disabled:opacity-40"
+                          >
+                            {roomInviteIds.length} kişiyi davet et
+                          </button>
+                        </div>
+                      </>
+                    )}
+                  </div>
+                )}
 
               {/* Topluluk Ayarları (Mesaj İzni & Moderatör Atama) */}
               {activeRoom.kind === "COMMUNITY" &&

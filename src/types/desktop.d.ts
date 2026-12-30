@@ -31,11 +31,19 @@ interface VersetoneDesktopApi {
   installUpdate: () => Promise<boolean>;
   showMessageNotification: (notification: {
     conversationId: string;
+    messageId?: string;
     title: string;
     body: string;
     silent: boolean;
     activeSection?: string;
     activeConversationId?: string | null;
+  }) => void;
+  setNotificationContext: (context: {
+    userId: string | null;
+    enabled: boolean;
+    doNotDisturb: boolean;
+    silent: boolean;
+    mutedConversationIds: string[];
   }) => void;
   onOpenConversation: (callback: (conversationId: string) => void) => () => void;
   saveServerBackup: (backup: unknown) => Promise<boolean>;

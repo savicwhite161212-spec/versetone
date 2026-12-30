@@ -50,6 +50,8 @@ if (!isScreenPicker) {
     installUpdate: () => ipcRenderer.invoke("versetone:install-update"),
     showMessageNotification: (notification) =>
       ipcRenderer.send("versetone:show-message-notification", notification),
+    setNotificationContext: (context) =>
+      ipcRenderer.send("versetone:set-notification-context", context),
     onOpenConversation: (callback) => {
       const listener = (_event, conversationId) => callback(conversationId);
       ipcRenderer.on("versetone:open-conversation", listener);

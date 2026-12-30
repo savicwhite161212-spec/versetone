@@ -283,6 +283,7 @@ export interface CommunityRoom {
   writePermission?: "ALL" | "ADMIN_ONLY";
   moderatorIds?: string[];
   memberIds: string[];
+  invitedUserIds?: string[];
   allowedSpeakers: string[];
   allowedScreenSharers: string[];
   speakRequests: { userId: string; nickname: string }[];

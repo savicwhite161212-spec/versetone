@@ -213,6 +213,7 @@ export function AppShell() {
             )
             .map((message) => ({
               id: `${conversation.id}:${message.id}`,
+              messageId: message.id,
               conversationId: conversation.id,
               sender:
                 message.senderNickname ||
@@ -259,6 +260,7 @@ export function AppShell() {
       for (const message of [...latestByConversation.values()].slice(-3)) {
         desktop.showMessageNotification({
           conversationId: message.conversationId,
+          messageId: message.messageId,
           title: message.sender,
           body:
             message.conversationLabel === "Sohbet"
@@ -294,6 +296,26 @@ export function AppShell() {
     mutedConvIds,
     activeSection,
     activeConversationId,
+  ]);
+
+  useEffect(() => {
+    const desktop = window.versetoneDesktop;
+    if (!desktop?.isDesktopApp) return;
+    desktop.setNotificationContext({
+      userId: !isGuest && isRemoteLoaded ? currentUser.id : null,
+      enabled: desktopNotificationsEnabled,
+      doNotDisturb,
+      silent: muteUiSounds,
+      mutedConversationIds: mutedConvIds,
+    });
+  }, [
+    currentUser.id,
+    isGuest,
+    isRemoteLoaded,
+    desktopNotificationsEnabled,
+    doNotDisturb,
+    muteUiSounds,
+    mutedConvIds,
   ]);
 
   useEffect(() => {

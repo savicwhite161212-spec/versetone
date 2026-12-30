@@ -36,6 +36,20 @@ let pendingConversationOpenId;
 let queuedAuthDeepLink;
 let updateState = { status: "idle", percent: 0 };
 let isQuitting = false;
+let notificationContext = {
+  userId: null,
+  enabled: false,
+  doNotDisturb: false,
+  silent: false,
+  mutedConversationIds: [],
+};
+let notificationStateHash = "";
+let notificationBaselineReady = false;
+let notificationPollRunning = false;
+let notificationPollTimer;
+let notificationContextVersion = 0;
+const seenNotificationIds = new Set();
+const lastSeenMessageIdByConversation = new Map();
 const registeredGlobalShortcuts = new Set();
 const windowStateFileName = "versetone-window-state.json";
 
@@ -626,45 +640,228 @@ function configurePermissions() {
   );
 }
 
+function rememberNotificationId(id) {
+  if (!id) return;
+  seenNotificationIds.add(id);
+  if (seenNotificationIds.size > 5000) {
+    seenNotificationIds.delete(seenNotificationIds.values().next().value);
+  }
+}
+
+function displayMessageNotification(payload) {
+  if (
+    !Notification.isSupported() ||
+    !mainWindow ||
+    mainWindow.isDestroyed() ||
+    mainWindow.isFocused() ||
+    typeof payload.conversationId !== "string" ||
+    typeof payload.title !== "string" ||
+    typeof payload.body !== "string"
+  ) {
+    return;
+  }
+  const title = payload.title.trim().slice(0, 100);
+  const body = payload.body.trim().slice(0, 240);
+  if (!title || !body) return;
+
+  const notification = new Notification({
+    title,
+    body,
+    icon: APP_ICON,
+    silent: payload.silent === true,
+  });
+  notification.on("click", () => {
+    if (!mainWindow || mainWindow.isDestroyed()) return;
+    pendingConversationOpenId = payload.conversationId;
+    showMainWindow();
+    if (mainPageLoaded) {
+      mainWindow.webContents.send(
+        "versetone:open-conversation",
+        pendingConversationOpenId
+      );
+      pendingConversationOpenId = null;
+    }
+  });
+  notification.show();
+}
+
+async function pollMessageNotifications() {
+  if (
+    notificationPollRunning ||
+    !localAppOrigin ||
+    !notificationContext.userId ||
+    !notificationContext.enabled
+  ) {
+    return;
+  }
+  notificationPollRunning = true;
+  const contextVersion = notificationContextVersion;
+  const stateHash = notificationStateHash;
+  try {
+    const hashQuery = stateHash
+      ? `&hashes=${encodeURIComponent(`conversations:${stateHash}`)}`
+      : "";
+    const response = await fetch(
+      `${localAppOrigin}/api/state?keys=conversations${hashQuery}`,
+      { signal: AbortSignal.timeout(10000) }
+    );
+    if (!response.ok) return;
+    const state = await response.json();
+    if (contextVersion !== notificationContextVersion) return;
+    if (typeof state?.hashes?.conversations === "string") {
+      notificationStateHash = state.hashes.conversations;
+    }
+    if (!Array.isArray(state?.conversations)) return;
+
+    const userId = notificationContext.userId;
+    const conversations = state.conversations.filter((conversation) =>
+      conversation?.isGroup
+        ? !conversation.memberIds ||
+          conversation.memberIds.includes(userId)
+        : conversation?.initiatorId === userId ||
+          conversation?.peerId === userId ||
+          Boolean(conversation?.memberIds?.includes(userId))
+    );
+    if (!notificationBaselineReady) {
+      for (const conversation of conversations) {
+        const messages = Array.isArray(conversation.messages)
+          ? conversation.messages
+          : [];
+        if (messages.length > 0) {
+          lastSeenMessageIdByConversation.set(
+            conversation.id,
+            messages[messages.length - 1].id
+          );
+        }
+      }
+      notificationBaselineReady = true;
+      return;
+    }
+
+    for (const conversation of conversations) {
+      const messages = Array.isArray(conversation.messages)
+        ? conversation.messages
+        : [];
+      const previousMessageId = lastSeenMessageIdByConversation.get(
+        conversation.id
+      );
+      const previousMessageIndex = messages.findIndex(
+        (message) => message.id === previousMessageId
+      );
+      const newMessages =
+        previousMessageIndex >= 0
+          ? messages.slice(previousMessageIndex + 1)
+          : messages.slice(-1);
+      if (messages.length > 0) {
+        lastSeenMessageIdByConversation.set(
+          conversation.id,
+          messages[messages.length - 1].id
+        );
+      }
+      if (conversation.status === "REJECTED") continue;
+      for (const message of newMessages) {
+        const messageId = `${conversation.id}:${message.id}`;
+        if (seenNotificationIds.has(messageId)) continue;
+        rememberNotificationId(messageId);
+        if (
+          message.senderId === userId ||
+          !notificationContext.enabled ||
+          notificationContext.doNotDisturb ||
+          notificationContext.mutedConversationIds.includes(conversation.id) ||
+          (mainWindow && !mainWindow.isDestroyed() && mainWindow.isFocused())
+        ) {
+          continue;
+        }
+        const conversationLabel = conversation.isGroup
+          ? conversation.groupName || "Grup sohbeti"
+          : "Sohbet";
+        const preview =
+          message.body ||
+          message.track?.title ||
+          message.attachment?.name ||
+          "Sana yeni bir mesaj gönderdi.";
+        displayMessageNotification({
+          conversationId: conversation.id,
+          title: message.senderNickname || "Yeni mesaj",
+          body:
+            conversationLabel === "Sohbet"
+              ? `Sana yeni mesaj gönderdi: ${preview}`
+              : `${conversationLabel}: ${preview}`,
+          silent: notificationContext.silent,
+        });
+      }
+    }
+  } catch (error) {
+    console.warn("Masaüstü bildirimleri denetlenemedi.", error.message);
+  } finally {
+    notificationPollRunning = false;
+  }
+}
+
+function startNotificationPolling() {
+  if (notificationPollTimer) return;
+  void pollMessageNotifications();
+  notificationPollTimer = setInterval(
+    () => void pollMessageNotifications(),
+    8000
+  );
+  notificationPollTimer.unref();
+}
+
 function registerMessageNotificationHandler() {
+  ipcMain.on("versetone:set-notification-context", (event, context) => {
+    if (
+      !isTrustedMainWindowRequest(event) ||
+      !context ||
+      (context.userId !== null && typeof context.userId !== "string") ||
+      typeof context.enabled !== "boolean" ||
+      typeof context.doNotDisturb !== "boolean" ||
+      typeof context.silent !== "boolean" ||
+      !Array.isArray(context.mutedConversationIds) ||
+      context.mutedConversationIds.some((id) => typeof id !== "string")
+    ) {
+      return;
+    }
+    if (
+      notificationContext.userId !== context.userId ||
+      (!notificationContext.enabled && context.enabled)
+    ) {
+      notificationContextVersion += 1;
+      notificationStateHash = "";
+      notificationBaselineReady = false;
+      seenNotificationIds.clear();
+      lastSeenMessageIdByConversation.clear();
+    }
+    notificationContext = {
+      userId: context.userId,
+      enabled: context.enabled,
+      doNotDisturb: context.doNotDisturb,
+      silent: context.silent,
+      mutedConversationIds: context.mutedConversationIds.slice(0, 1000),
+    };
+    void pollMessageNotifications();
+  });
+
   ipcMain.on("versetone:show-message-notification", (event, payload) => {
     if (
       !isTrustedMainWindowRequest(event) ||
-      !Notification.isSupported() ||
-      !mainWindow ||
-      mainWindow.isFocused() ||
       !payload ||
       typeof payload.conversationId !== "string" ||
       payload.conversationId.length > 200 ||
+      (payload.messageId !== undefined &&
+        typeof payload.messageId !== "string") ||
       typeof payload.title !== "string" ||
       typeof payload.body !== "string"
     ) {
       return;
     }
 
-    const title = payload.title.trim().slice(0, 100);
-    const body = payload.body.trim().slice(0, 240);
-    if (!title || !body) return;
-
-    const notification = new Notification({
-      title,
-      body,
-      icon: APP_ICON,
-      silent: payload.silent === true,
-    });
-    notification.on("click", () => {
-      if (!mainWindow || mainWindow.isDestroyed()) return;
-      pendingConversationOpenId = payload.conversationId;
-      showMainWindow();
-      if (mainPageLoaded) {
-        mainWindow.webContents.send(
-          "versetone:open-conversation",
-          pendingConversationOpenId
-        );
-        pendingConversationOpenId = null;
-      }
-    });
-    notification.show();
+    const notificationId = payload.messageId
+      ? `${payload.conversationId}:${payload.messageId}`
+      : null;
+    if (notificationId && seenNotificationIds.has(notificationId)) return;
+    rememberNotificationId(notificationId);
+    displayMessageNotification(payload);
   });
 }
 
@@ -930,6 +1127,7 @@ app.whenReady().then(async () => {
     if (event.sender !== mainWindow?.webContents) return false;
     try {
       await startLocalWebServer();
+      startNotificationPolling();
       if (!mainWindow || mainWindow.isDestroyed()) return false;
       await mainWindow.loadURL(`${localAppOrigin}/`);
       return true;
@@ -947,6 +1145,7 @@ app.whenReady().then(async () => {
   registerUpdateHandlers();
   try {
     await startLocalWebServer();
+    startNotificationPolling();
   } catch (error) {
     localAppOrigin = null;
     console.error("Versetone yerel olarak başlatılamadı.", error);
